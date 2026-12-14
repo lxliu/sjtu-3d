@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><link
+    rel="icon"
+    href="data:,"
+  /><title>思源漫游 · 上海交通大学</title
+  ><style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #99d9ef;
+      color: white;
+      font:
+        600 14px system-ui,
+        'PingFang SC';
+      user-select: none;
+    }
+    canvas {
+      display: block;
+    }
+    #hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      text-shadow: 0 2px 6px #10212477;
+    }
+    header {
+      position: absolute;
+      top: 32px;
+      left: 36px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    header svg {
+      width: 50px;
+      filter: drop-shadow(0 3px 5px #1927294f);
+    }
+    small {
+      display: block;
+      letter-spacing: 3px;
+      font-size: 11px;
+      margin: 0 0 3px 2px;
+    }
+    #place {
+      font-size: 23px;
+      font-weight: 850;
+      letter-spacing: 2px;
+    }
+    aside {
+      position: absolute;
+      right: 38px;
+      top: 30px;
+      text-align: center;
+      font-size: 12px;
+      letter-spacing: 2px;
+    }
+    #compass {
+      width: 56px;
+      height: 56px;
+      border: 1.5px solid #fffe;
+      border-radius: 50%;
+      background: #203a4538;
+      display: grid;
+      place-content: center;
+      margin: auto auto 7px;
+      box-shadow: 0 3px 12px #183b5238;
+    }
+    #compass:before,
+    #compass:after {
+      content: '';
+      border: 6px solid transparent;
+      border-bottom: 17px solid #fc4946;
+      border-top: 0;
+    }
+    #compass:after {
+      transform: rotate(180deg);
+      border-bottom-color: white;
+    }
+    footer {
+      position: absolute;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: #142e3bcc;
+      padding: 10px 21px;
+      border-radius: 26px;
+      white-space: nowrap;
+      font-size: 12px;
+      box-shadow: 0 4px 14px #182f4636;
+      transition: opacity 0.8s;
+    }
+    kbd {
+      font: 700 12px system-ui;
+      background: #fff;
+      color: #253c48;
+      text-shadow: none;
+      border-radius: 6px;
+      padding: 3px 7px;
+      border-bottom: 2px solid #bdcdd3;
+      margin-left: 5px;
+    }
+    a {
+      position: fixed;
+      right: 8px;
+      bottom: 4px;
+      color: white;
+      text-shadow: 0 1px 3px black;
+      font-size: 10px;
+      pointer-events: auto;
+    }
+    #status {
+      position: fixed;
+      top: 44%;
+      text-align: center;
+      width: 100%;
+      letter-spacing: 6px;
+      font-size: 24px;
+    }
+    nav {
+      position: absolute;
+      bottom: 88px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #152934cc;
+      border-radius: 25px;
+      padding: 9px 18px;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    body.play nav,
+    body.play footer {
+      opacity: 0;
+    }
+  </style>
+  <div id="status">正在前往思源湖…</div>
+  <div id="hud" hidden>
+    <header>
+      <svg viewBox="0 0 60 60" fill="none" stroke="white" stroke-width="2.4">
+        <circle cx="30" cy="30" r="28" fill="#bc303c" />
+        <path
+          d="M12 39h36M15 34h30M19 34V23m22 11V23M25 34V23m10 11V23M13 23h34L30 15Z"
+          stroke-linejoin="round"
+        />
+      </svg>
+      <div><small>上海交通大学 · 闵行</small><span id="place">包玉刚图书馆</span></div>
+    </header>
+    <aside>
+      <div id="compass"></div>
+      10:00
+    </aside>
+    <nav><kbd>1</kbd> 包图 <kbd>2</kbd> 下院 <kbd>3</kbd> 中院 <kbd>4</kbd> 上院</nav>
+    <footer>
+      <kbd>WASD</kbd>移动 <kbd>Shift</kbd>跑 <kbd>空格</kbd>跳 / 攀边 <kbd>鼠标</kbd>拖动转向 · 滚轮缩放
+      <kbd>R</kbd>复位 <kbd>H</kbd>隐藏
+    </footer>
+    <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
+  </div>
+  <script type="module" src="/main.js"></script>
+</html>
