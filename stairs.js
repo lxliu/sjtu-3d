@@ -56,7 +56,7 @@ function anchor(start, dir, distance, foot) {
 
 // Solve in hero space, then undo the parent's rotation so torso sway cannot
 // displace a planted ankle. The existing rig's local rest axis is -Y.
-function leg(joints, key, ankle, weight) {
+function leg(joints, key, ankle, weight, pitch) {
   const torso = joints.Torso,
     thigh = joints['Thigh' + key],
     knee = joints['Knee' + key],
@@ -78,7 +78,8 @@ function leg(joints, key, ankle, weight) {
   const lower = new Quaternion().setFromUnitVectors(down, shin.normalize())
   thigh.quaternion.slerp(torso.quaternion.clone().invert().multiply(upper), weight)
   knee.quaternion.slerp(upper.clone().invert().multiply(lower), weight)
-  shoe.quaternion.slerp(lower.clone().invert(), weight)
+  const soleRotation = new Quaternion().setFromAxisAngle(new V(1, 0, 0), pitch)
+  shoe.quaternion.slerp(lower.clone().invert().multiply(soleRotation), weight)
 }
 
 export function stairGait(hero, joints, contact) {
@@ -189,6 +190,7 @@ export function stairGait(hero, joints, contact) {
     if (!weight && release) plan = null
   }
   function solve() {
+    joints.Torso.position.z = 0
     if (!plan || !weight) return
     const { support, previous, next, t, foot, dir } = plan,
       w = smooth(weight, 0, 1)
@@ -230,6 +232,25 @@ export function stairGait(hero, joints, contact) {
         .applyQuaternion(inv)
         .addScaledVector(down, -sole)
     const feet = [local(support, foot), local(swing, 2 - foot)]
+    // Roll about the ball of the foot, keeping the toe fixed through handoff.
+    const landing = smooth(u, 0.55, 0.97)
+    const liftHeel = smooth(t, 0.55, 1)
+    const upper = previous.y > support.y, lower = support.y > next.y
+    const roll = (1 - smooth(stop, 0, 1)) * (plan.planted ? 0 : 1)
+    const stancePitch = roll * ((upper ? 0.29 * (1 - smooth(t, 0, 0.35)) : 0) + (lower ? 0.22 * liftHeel : 0))
+    const swingPitch = roll * ((upper ? 0.22 * (1 - smooth(u, 0.14, 0.54)) : 0) + (lower ? 0.29 * landing : 0))
+    // Carry the hips ahead of the rear ankle for the whole flight, not a
+    // forward lurch at each contact. Ease in and out on the landings.
+    const shift = (upper ? 1 : smooth(t, 0, 1)) * (lower ? 1 : 1 - smooth(t, 0, 1))
+    joints.Torso.position.z = descending ? 0.074 * shift * w * roll : 0
+    const toe = 0.133
+    function pivot(ankle, angle) {
+      const lever = new V(0, -sole, offset + toe)
+      ankle.add(lever).sub(lever.applyAxisAngle(new V(1, 0, 0), angle))
+    }
+    pivot(feet[0], stancePitch)
+    pivot(feet[1], swingPitch)
+    plan.toe = stancePitch ? toe : 0
     // Lower the pelvis only as far as necessary to reach both ankle targets.
     const entry = Math.min(previous.y, support.y),
       exit = Math.min(support.y, next.y)
@@ -243,7 +264,7 @@ export function stairGait(hero, joints, contact) {
       // Stay tall over the loaded leg until the free foot passes it. The
       // reach constraint below bends the supporting knee at touchdown.
       const drop = (support.y - next.y) * smooth(t, 0.41, 1)
-      const standing = support.y + 0.429 + 0.012 * Math.sin(Math.PI * t) - drop
+      const standing = support.y + 0.458 + 0.016 * Math.cos(2 * Math.PI * t) - drop
       const target = MathUtils.lerp(standing, Math.min(support.y, rest.y) + 0.433, smooth(stop, 0.35, 1))
       const enter = previous.y === support.y ? smooth(t, 0, 0.45) : 1
       const leave = next.y === support.y ? 1 - smooth(t, 0.55, 1) : 1
@@ -259,12 +280,12 @@ export function stairGait(hero, joints, contact) {
     for (let i = 0; i < 2; i++) {
       const key = i ? 2 - foot : foot,
         hip = joints['Thigh' + key].position.clone().applyQuaternion(joints.Torso.quaternion)
-      const lateral = (feet[i].x - hip.x) ** 2 + (feet[i].z - hip.z) ** 2
+      const lateral = (feet[i].x - hip.x) ** 2 + (feet[i].z - hip.z - joints.Torso.position.z) ** 2
       pelvis = Math.min(pelvis, feet[i].y - hip.y + Math.sqrt(Math.max(0.01, 0.346 ** 2 - lateral)))
     }
     joints.Torso.position.y = MathUtils.lerp(joints.Torso.position.y, pelvis, w)
-    leg(joints, foot, feet[0], w)
-    leg(joints, 2 - foot, feet[1], w)
+    leg(joints, foot, feet[0], w, stancePitch)
+    leg(joints, 2 - foot, feet[1], w, swingPitch)
   }
   function apply(dt) {
     solve()

@@ -129,6 +129,7 @@ try {
           maxSlip = 0,
           maxHipDelta = 0,
           minDownClearance = Infinity,
+          minRearReach = Infinity,
           lastHip
         const levels = new Set()
         for (let frame = 0; frame < (run ? 460 : 850); frame++) {
@@ -143,11 +144,19 @@ try {
             // A planted sole alone cannot detect a crouch during downhill transfer.
             if (previous.y > support.y && support.y > next.y && t >= 0.4 && t <= 0.55)
               minDownClearance = Math.min(minDownClearance, hip - support.y)
-            const sole = view.hero.getObjectByName('Foot' + foot).localToWorld(p.clone().set(0, -0.11, 0.037))
+            // At handoff the upper leg must not collapse onto the rear shoe.
+            if (support.y > next.y && t > 0.94) {
+              const hip = view.hero.getObjectByName('Thigh' + foot).getWorldPosition(p.clone())
+              const ankle = view.hero.getObjectByName('Foot' + foot).getWorldPosition(p.clone())
+              minRearReach = Math.min(minRearReach, hip.distanceTo(ankle))
+            }
+            // During heel lift the toe, not the centre of the sole, is stationary.
+            const { toe, dir } = view.stairs.plan
+            const sole = view.hero.getObjectByName('Foot' + foot).localToWorld(p.clone().set(0, -0.11, 0.037 + toe))
             levels.add(Math.round(sole.y * 100))
             maxSlip = Math.max(
               maxSlip,
-              Math.abs(sole.z - support.z),
+              Math.abs(sole.z - support.z - dir.z * toe),
               Math.abs(sole.y - view.floor(sole.x, sole.z, 0)),
             )
           }
@@ -162,6 +171,7 @@ try {
           maxDelta,
           maxHipDelta,
           minDownClearance: down ? minDownClearance : null,
+          minRearReach: down ? minRearReach : null,
           maxSlip,
           levels: levels.size,
           reversals,
@@ -287,7 +297,10 @@ try {
   for (const s of report.stairs) {
     assert.ok(s.maxDelta < 0.075 && s.reversals === 0)
     assert.ok(s.levels === 18 && s.maxSlip < 0.002 && s.maxHipDelta < 0.06)
-    if (s.down) assert.ok(Number.isFinite(s.minDownClearance) && s.minDownClearance > 0.4)
+    if (s.down) {
+      assert.ok(Number.isFinite(s.minDownClearance) && s.minDownClearance > 0.4)
+      assert.ok(Number.isFinite(s.minRearReach) && s.minRearReach > 0.27)
+    }
     assert.ok(Math.abs(s.height - (s.down ? 0 : 2.55)) < 0.01)
   }
   assert.deepEqual(errors, [])

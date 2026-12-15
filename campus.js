@@ -1,4 +1,5 @@
 import * as T from 'three'
+import sealContours from './public/sjtu-relief.json' with { type: 'json' }
 import {
   scene,
   box,
@@ -303,7 +304,7 @@ for (let i = 0; i < 6; i++) {
   path(edge, 0.13, top + 0.011, 0x9d856f)
 }
 // Terrace cuts through grass plane; remove the turf back to top step in world.js.
-// Siyuan monument, stepped granitic fountain with a bronze ship & toothed wheel
+// Siyuan monument and stepped granite fountain.
 const mx = 16,
   mz = 32
 for (let i = 0; i < 3; i++) {
@@ -335,27 +336,34 @@ for (let i = 0; i < 4; i++) {
 }
 post(mx, 2.48, mz, 2.6, 0.35, sand, true)
 post(mx, 2.81, mz, 1.72, 0.39, 0xb19d83, true)
-const tooth = new T.BoxGeometry(0.086, 0.122, 0.14),
-  hoop = new T.TorusGeometry(1.06, 0.069, 10, 64)
-instance(hoop, mx, 4.11, mz, 1, 1, 1, bronze)
-for (let i = 0; i < 58; i++) {
-  let a = (i * Math.PI) / 29
-  instance(
-    tooth,
-    mx + 1.124 * Math.sin(a),
-    4.11 + 1.124 * Math.cos(a),
-    mz,
-    1,
-    1,
-    1,
-    bronze,
-    new T.Quaternion().setFromAxisAngle(new V(0, 0, 1), -a),
+// Double-sided cast relief. Contours traced from the university's official
+// 2048 px rasterization of /resource/assets/img/svg/Min-logo-pic.svg.
+// Each outline is followed by its counters (letter interiors, chain links, etc.).
+{
+  const points = (coords) => {
+    const result = []
+    for (let i = 0; i < coords.length; i += 2)
+      result.push(new T.Vector2((coords[i] - 1020) * 0.00114, (1020 - coords[i + 1]) * 0.00114))
+    return result
+  }
+  const relief = new T.ExtrudeGeometry(
+    sealContours.map(([outline, ...holes]) => {
+      const shape = new T.Shape(points(outline))
+      shape.holes = holes.map((hole) => new T.Path(points(hole)))
+      return shape
+    }),
+    { depth: 0.032, bevelThickness: 0.002, bevelSize: 0.0015, bevelSegments: 1 },
   )
-}
-for (let i = 0; i < 5; i++) box(mx, 3.54 + i * 0.074, mz, 1.02 + i * 0.16, 0.078, 0.53, bronze)
-for (let i = -1; i <= 1; i++) {
-  post(mx + i * 0.36, 4.17, mz, 0.057, 1.17, bronze)
-  box(mx + i * 0.36, 4.22, mz, 0.31, 0.47 - i * i * 0.15, 0.13, bronze)
+  const brass = new T.MeshStandardMaterial({ color: 0xf4bf69, metalness: 0.38, roughness: 0.43 })
+  const patina = new T.MeshStandardMaterial({ color: 0x513226, metalness: 0.24, roughness: 0.62 })
+  const plate = mesh(new T.CylinderGeometry(1.176, 1.176, 0.16, 144), patina, true)
+  plate.rotation.x = Math.PI / 2
+  plate.position.set(mx, 4.16, mz)
+  for (const side of [-1, 1]) {
+    const face = mesh(relief, brass, true)
+    face.rotation.y = side < 0 ? Math.PI : 0
+    face.position.set(mx, 4.16, mz + side * 0.08)
+  }
 }
 for (let [i, c] of [...'饮水思源'].entries()) {
   let a = (i - 1.5) * 0.29
