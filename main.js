@@ -1,3 +1,4 @@
+import { asset } from './assets.js'
 import * as T from 'three'
 import { finish } from './finish.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -37,7 +38,7 @@ fill.position.set(-5, 3, 5)
 scene.add(sun, sun.target, fill, new T.HemisphereLight(0xe0f1ff, 0xffe1d9, 1.41))
 const loader = new GLTFLoader(),
   [lib, kid] = await Promise.all(
-    ['library', 'boy'].map((n) => loader.loadAsync(new URL('./public/' + n + '.glb', import.meta.url).href)),
+    ['library', 'boy'].map((n) => loader.loadAsync(asset('./public/' + n + '.glb'))),
   )
 library(lib.scene)
 const hero = kid.scene,

@@ -4,7 +4,7 @@
     rel="icon"
     type="image/png"
     sizes="32x32"
-    href="./public/sjtu-icon.png"
+    id="site-icon"
   /><title>思源漫游 · 上海交通大学</title
   ><style>
     * {
@@ -164,13 +164,29 @@
     </footer>
     <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
   </div>
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "./vendor/three/three.module.js",
-        "three/addons/": "./vendor/three/addons/"
-      }
+  <script>
+    // Bump once per release. Query strings do not propagate to child imports.
+    const release = '20261215-1'
+    const versioned = path => path + '?v=' + encodeURIComponent(release)
+    document.getElementById('site-icon').href = versioned('./public/sjtu-icon.png')
+    const imports = {}
+    for (const name of ['main', 'assets', 'audio', 'campus', 'district', 'finish', 'garden',
+                        'motion', 'stairs', 'surfaces', 'world', 'lake.json', 'library.json',
+                        'halls.json', 'public/sjtu-relief.json']) {
+      const path = './' + name + (name.endsWith('.json') ? '' : '.js')
+      imports[path] = versioned(path)
     }
+    const vendor = './vendor/three/'
+    imports.three = versioned(vendor + 'three.module.js')
+    imports[vendor + 'three.core.js'] = versioned(vendor + 'three.core.js')
+    for (const name of ['loaders/GLTFLoader', 'objects/Reflector', 'utils/BufferGeometryUtils', 'utils/SkeletonUtils']) {
+      const path = 'addons/' + name + '.js'
+      imports['three/' + path] = imports[vendor + path] = versioned(vendor + path)
+    }
+    const map = document.createElement('script')
+    map.type = 'importmap'
+    map.textContent = JSON.stringify({ imports })
+    document.head.append(map)
   </script>
-  <script type="module" src="./main.js"></script>
+  <script type="module">import './main.js'</script>
 </html>

@@ -1,3 +1,4 @@
+import { asset } from './assets.js'
 import * as T from 'three'
 import { scene, library, V, box, post, orb, path, label, instance, line, solid, flush, rnd } from './world.js'
 import halls from './halls.json' with { type: 'json' }
@@ -391,7 +392,7 @@ const areas = [
 export function loadDistrict(loader) {
   for (const a of areas) {
     a.ready = loader
-      .loadAsync(new URL(`./public/${a.name}.glb`, import.meta.url).href)
+      .loadAsync(asset(`./public/${a.name}.glb`))
       .then(({ scene: obj }) => {
         library(obj)
         a.obj = obj
