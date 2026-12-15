@@ -159,14 +159,25 @@ onkeydown = (e) => {
 }
 onkeyup = (e) => keys.delete(e.code)
 onblur = () => keys.clear()
+// Mouse events also fire under pointer lock, where pointer capture may be unavailable.
+r.domElement.onmousedown = (e) => {
+  if (e.button === 0) keys.add('MouseLeft')
+}
+window.addEventListener('mouseup', (e) => {
+  if (e.button === 0) keys.delete('MouseLeft')
+})
+r.domElement.onpointercancel = () => keys.delete('MouseLeft')
 r.domElement.onpointerdown = (e) => {
   startAudio()
-  r.domElement.setPointerCapture(e.pointerId)
+  if (!document.pointerLockElement) r.domElement.setPointerCapture(e.pointerId)
 }
 r.domElement.onclick = () => {
   if (!document.pointerLockElement) r.domElement.requestPointerLock()?.catch(() => {})
 }
-document.onpointerlockchange = () => document.body.classList.toggle('play', !!document.pointerLockElement)
+document.onpointerlockchange = () => {
+  if (!document.pointerLockElement) keys.delete('MouseLeft')
+  document.body.classList.toggle('play', !!document.pointerLockElement)
+}
 onmousemove = (e) => {
   if (document.pointerLockElement || e.buttons) {
     yaw -= e.movementX * 0.0037
@@ -182,7 +193,7 @@ function move(dt) {
   const supported = ground
   integrate(dt)
   setLevel(p.y)
-  stairs.advance(p, vel, ground && !climb, dt)
+  stairs.advance(p, new V((p.x - x) / dt, 0, (p.z - z) / dt), ground && !climb, dt, phase)
   const root = hero.position
   root.x = p.x
   root.z = p.z
@@ -218,7 +229,7 @@ function integrate(dt) {
     return
   }
   let k = (a) => +keys.has('Key' + a),
-    run = keys.has('ShiftLeft') || keys.has('ShiftRight'),
+    run = keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('MouseLeft'),
     dir = new V(k('D') - k('A'), 0, k('S') - k('W')).normalize().applyAxisAngle(up, yaw)
   const pace = stairs.speed(p, dir, run, ground)
   const lateral = dir.x * Math.cos(hero.rotation.y) - dir.z * Math.sin(hero.rotation.y)
@@ -280,17 +291,14 @@ function pose(dt) {
     walk = Math.min(1, speed / 2.8),
     run = clamp((speed - 3) / 4, 0, 1),
     t = elapsed
-  phase += dt * walk * (9 + run * 5.6)
+  phase = stairs.phase(phase + dt * walk * (9 + run * 5.6))
   let beat = Math.floor(phase / Math.PI)
   if (!stairs.plan && beat !== lastStep && ground && speed > 1.4) {
     sound('step')
     if (speed > 5) fx.puff(3)
   }
   lastStep = beat
-  const stride = stairs.plan
-  const wave = stride
-      ? T.MathUtils.lerp(Math.sin(phase), (stride.foot - 1) * Math.cos(Math.PI * stride.t), stairs.weight)
-      : Math.sin(phase),
+  const wave = Math.sin(phase),
     lift = ground ? wave * wave * walk * (1 - 0.78 * stairBlend) : 0,
     bend = landing * 0.12 + prep * 1.42
   joints.Torso.position.y = 0.46 + lift * (0.036 + 0.039 * run) + 0.006 * Math.sin(t * 3.2) - bend
@@ -324,7 +332,7 @@ function pose(dt) {
     joints['Foot' + k].rotation.set(0.06 + a * 0.25, 0, 0)
     joints['Eye' + k].scale.y = clamp(Math.abs((t % 3.75) - 2.1) * 15, 0.05, 1)
   }
-  stairs.apply()
+  stairs.apply(dt)
   const h = floor(p.x, p.z)
   shadow.position.set(p.x - 0.12, h + 0.049, p.z - 0.05)
   shadow.material.opacity = 0.86 / (1 + Math.max(0, p.y - h))

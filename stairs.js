@@ -40,9 +40,17 @@ function stride(start, dir) {
   const width = d + 0.012
   return width / Math.max(1, Math.ceil(width / 0.48))
 }
-function anchor(start, dir, distance) {
+function anchor(start, dir, distance, foot) {
   const a = start.clone().addScaledVector(dir, distance)
-  a.y = height(a)
+  // On diagonal approaches, check the actual shoe lane. Keep some room for
+  // the toe/heel instead of putting the shoe right across a riser.
+  const lane = new V(dir.z, 0, -dir.x).multiplyScalar((foot - 1) * 0.093)
+  const probe = a.clone().add(lane)
+  const rear = edge(probe, dir.clone().negate(), 0.12)
+  const front = edge(probe, dir, 0.12)
+  if (rear !== null && front === null) a.addScaledVector(dir, 0.12 - rear)
+  if (front !== null && rear === null) a.addScaledVector(dir, front - 0.12)
+  a.y = height(probe.copy(a).add(lane))
   return a
 }
 
@@ -76,21 +84,38 @@ function leg(joints, key, ankle, weight) {
 export function stairGait(hero, joints, contact) {
   let plan,
     weight = 0,
-    lastDir = new V(),
-    stop = 0
+    stop = 0,
+    release = 0,
+    turn = 0
+  const lastDir = new V()
+  const bones = ['Thigh0', 'Knee0', 'Foot0', 'Thigh2', 'Knee2', 'Foot2'].map((k) => joints[k])
+  const pose = bones.map((b) => b.quaternion.clone())
+  let lastHip = 0.46
   function reset() {
     plan = null
-    weight = stop = 0
+    weight = stop = release = turn = 0
     lastDir.set(0, 0, 0)
   }
   function speed(p, input, running, supported) {
     const normal = running ? 7.12 : 3.14
     if (!supported || !input.lengthSq()) return normal
-    const approach = edge(p, input, 1.18)
-    const near = approach !== null || edge(p, input.clone().negate(), 0.76) !== null || plan
-    return near ? (running ? 1.78 : 1.02) : normal
+    // Brake over the approach, not at a trigger plane. Hold cadence through
+    // the final weight transfer, then accelerate on the landing.
+    const range = running ? 1.23 : 0.87
+    const distance = edge(p, input, range)
+    const approach = distance === null ? 0 : 1 - smooth(distance, 0.2, range)
+    const load = Math.max(approach, plan ? smooth(weight, 0, 1) : 0)
+    return MathUtils.lerp(normal, running ? 2.04 : 1.31, load)
   }
-  function advance(p, velocity, supported, dt) {
+  // Keep one continuous oscillator for legs, arms and backpack. Correct its
+  // phase along the shortest arc, leaving it in sync when the IK fades out.
+  function phase(angle) {
+    if (!plan) return angle
+    const target = ((plan.foot - 1) * Math.PI) / 2 + Math.PI * plan.t
+    const delta = target - angle
+    return angle + Math.atan2(Math.sin(delta), Math.cos(delta)) * smooth(weight, 0, 1)
+  }
+  function advance(p, velocity, supported, dt, angle) {
     if (!supported) {
       reset()
       return
@@ -98,63 +123,103 @@ export function stairGait(hero, joints, contact) {
     const moving = velocity.lengthSq() > 0.0036
     if (moving) lastDir.copy(velocity).normalize()
     if (!lastDir.lengthSq()) return
-    if (plan && lastDir.dot(plan.dir) < 0.91) reset()
-    if (!lastDir.lengthSq()) return
+    if (
+      plan &&
+      (lastDir.dot(plan.dir) < 0.95 ||
+        Math.abs((p.x - plan.start.x) * plan.dir.z - (p.z - plan.start.z) * plan.dir.x) > 0.085)
+    ) {
+      // A pivot invalidates the old line of travel, not the visible pose.
+      turn = 1
+      plan = null
+      weight = 0
+      stop = 0
+    }
     if (!plan) {
-      const d = edge(p, lastDir, 0.38)
+      const d = edge(p, lastDir, 0.76)
       if (d === null) return
-      const dir = lastDir.clone(),
-        start = p.clone().addScaledVector(dir, d - 0.38)
+      const dir = lastDir.clone()
+      const remaining = d > 0.38 ? d - 0.38 : d
+      const start = p.clone().addScaledVector(dir, remaining - 0.38)
+      const t = 1 - remaining / 0.38
+      const foot = Math.sin(angle - Math.PI * t) > 0 ? 2 : 0
       plan = {
         dir,
         start,
         length: 0.38,
-        foot: 0,
-        previous: anchor(start, dir, -0.19),
-        support: anchor(start, dir, 0.19),
-        t: 0,
+        foot,
+        t,
+        previous: anchor(start, dir, -0.19, 2 - foot),
+        support: anchor(start, dir, 0.19, foot),
       }
+      release = 0
     }
-    const s = plan,
-      progress = p.clone().sub(s.start).dot(s.dir)
-    const end = s.start.clone().addScaledVector(s.dir, s.length)
-    const nextLength = stride(end, s.dir)
-    s.next = anchor(end, s.dir, nextLength / 2)
+    const s = plan
+    let progress = p.clone().sub(s.start).dot(s.dir)
+    // Retain sub-step overshoot. Recompute only at foot contact, not on
+    // every physics tick; a planted target stays fixed in world space.
+    if (!s.next || progress >= s.length) {
+      if (s.next) {
+        progress -= s.length
+        s.start.addScaledVector(s.dir, s.length)
+        s.planted = false
+        s.resume = 0
+        stop = 0
+        s.previous = s.support
+        s.support = s.next
+        s.length = s.nextLength
+        s.foot = 2 - s.foot
+        if (weight > 0.4) contact()
+      }
+      const end = s.start.clone().addScaledVector(s.dir, s.length)
+      s.nextLength = stride(end, s.dir)
+      s.next = anchor(end, s.dir, s.nextLength / 2, 2 - s.foot)
+      s.level = s.previous.y === s.support.y && s.next.y === s.support.y && edge(end, s.dir, 0.8) === null
+    }
     s.t = MathUtils.clamp(progress / s.length, 0, 1)
-    if (progress >= s.length) {
-      s.start = end
+    release = s.level ? release + dt : 0
+    weight = MathUtils.clamp(weight + dt * (release ? -6 : 7), 0, 1)
+    const braking = velocity.lengthSq() < 0.16
+    if (!braking && stop > 0.7 && s.t >= 0.67) s.planted = true
+    if (!braking && stop > 0.7 && s.t < 0.67) {
+      s.resume = s.t
       s.previous = s.support
-      s.support = s.next
-      s.length = nextLength
-      s.next = anchor(
-        end,
-        s.dir,
-        nextLength + 0.5 * stride(end.clone().addScaledVector(s.dir, nextLength), s.dir),
-      )
-      s.foot = 2 - s.foot
-      s.t = 0
-      if (weight > 0.4) contact()
+      stop = 0
     }
-    const level = s.previous.y === s.support.y && s.next.y === s.support.y
-    const leaving = level && edge(p, s.dir, 0.8) === null
-    weight = MathUtils.clamp(weight + dt * (leaving ? -7 : 9), 0, 1)
-    stop = MathUtils.damp(stop, moving ? 0 : 1, 14, dt)
-    if (!weight && leaving) plan = null
+    stop = MathUtils.clamp(stop + (braking ? 6 : -9) * dt, 0, 1)
+    if (!weight && release) plan = null
   }
-  function apply() {
+  function solve() {
     if (!plan || !weight) return
     const { support, previous, next, t, foot, dir } = plan,
       w = smooth(weight, 0, 1)
+    const u = plan.resume ? Math.max(0, (t - plan.resume) / (1 - plan.resume)) : t
     const right = new V(dir.z, 0, -dir.x),
-      swing = previous.clone().lerp(next, smooth(t, 0.015, 0.985))
+      swing = previous.clone().lerp(next, smooth(u, 0.015, 0.985))
     // Lift early on ascent; wait until the heel clears the edge on descent.
-    const lift = smooth(t, 0, 0.22)
-    const settle = smooth(t, 0.78, 1)
+    const lift = smooth(u, 0, 0.22)
+    const settle = smooth(u, 0.78, 1)
     const from = Math.max(previous.y, support.y)
     const to = Math.max(next.y, support.y)
-    const arc = MathUtils.lerp(from, to, smooth(t, 0.26, 0.67)) + 0.055 * Math.sin(Math.PI * t)
+    const arc = MathUtils.lerp(from, to, smooth(u, 0.26, 0.67)) + 0.055 * Math.sin(Math.PI * u)
     swing.y = MathUtils.lerp(MathUtils.lerp(previous.y, arc, lift), next.y, settle)
-    swing.lerp(support, stop)
+    const descending = previous.y > support.y || support.y > next.y
+    if (descending) {
+      // Sweep the trailing shoe past the lip before lowering it. Avoid the
+      // high knee lift used to clear an uphill riser.
+      const travel = smooth(u, 0, 0.86) * 0.82 + smooth(u, 0.52, 1) * 0.18
+      swing.lerpVectors(previous, next, travel)
+      swing.y =
+        MathUtils.lerp(previous.y, support.y, smooth(u, 0.32, 0.54)) +
+        (next.y - support.y) * smooth(u, 0.74, 1) +
+        0.019 * Math.sin(Math.PI * u)
+    }
+    // Clear the riser before bringing the free foot alongside the planted one.
+    const rest = t >= 0.67 ? next : support
+    const clearance = Math.max(swing.y, rest.y) + (rest === next ? 0 : 0.045)
+    const y = MathUtils.lerp(swing.y, clearance, smooth(stop, 0, 0.32))
+    swing.lerp(rest, smooth(stop, 0.1, 0.88))
+    swing.y = MathUtils.lerp(y, rest.y, smooth(stop, 0.65, 1))
+    if (plan.planted) swing.copy(next)
     const inv = hero.quaternion.clone().invert()
     const local = (point, key) =>
       point
@@ -168,8 +233,22 @@ export function stairGait(hero, joints, contact) {
     // Lower the pelvis only as far as necessary to reach both ankle targets.
     const entry = Math.min(previous.y, support.y),
       exit = Math.min(support.y, next.y)
-    const transfer = MathUtils.lerp(entry, exit, smooth(t, 0, 1))
+    const transfer = MathUtils.lerp(
+      MathUtils.lerp(entry, exit, smooth(t, 0, 1)),
+      Math.min(support.y, rest.y),
+      smooth(stop, 0.35, 1),
+    )
     let pelvis = transfer - hero.position.y + 0.355 + 0.045 * Math.sin(Math.PI * t)
+    if (descending) {
+      // Stay tall over the loaded leg until the free foot passes it. The
+      // reach constraint below bends the supporting knee at touchdown.
+      const drop = (support.y - next.y) * smooth(t, 0.41, 1)
+      const standing = support.y + 0.429 + 0.012 * Math.sin(Math.PI * t) - drop
+      const target = MathUtils.lerp(standing, Math.min(support.y, rest.y) + 0.433, smooth(stop, 0.35, 1))
+      const enter = previous.y === support.y ? smooth(t, 0, 0.45) : 1
+      const leave = next.y === support.y ? 1 - smooth(t, 0.55, 1) : 1
+      pelvis = MathUtils.lerp(pelvis, target - hero.position.y, enter * leave)
+    }
     joints.Torso.rotation.x = MathUtils.lerp(joints.Torso.rotation.x, next.y > previous.y ? 0.16 : 0.055, w)
     joints.Torso.rotation.y *= 1 - w
     joints.Torso.rotation.z = MathUtils.lerp(
@@ -187,8 +266,20 @@ export function stairGait(hero, joints, contact) {
     leg(joints, foot, feet[0], w)
     leg(joints, 2 - foot, feet[1], w)
   }
+  function apply(dt) {
+    solve()
+    if (turn) {
+      const blend = Math.exp(-dt * 12) * smooth(turn, 0, 0.82)
+      bones.forEach((bone, i) => bone.quaternion.slerp(pose[i], blend))
+      joints.Torso.position.y = MathUtils.lerp(joints.Torso.position.y, lastHip - hero.position.y, blend)
+      turn = Math.max(0, turn - dt * 7)
+    }
+    bones.forEach((bone, i) => pose[i].copy(bone.quaternion))
+    lastHip = joints.Torso.position.y + hero.position.y
+  }
   return {
     reset,
+    phase,
     speed,
     advance,
     apply,

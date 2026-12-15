@@ -14,7 +14,7 @@ python3 -m http.server 8080   # 或 npm run serve
 
 页面用原生 ES 模块加载，`index.html` 里的 import map 把 `three` 与 `three/addons/` 指向 `vendor/three/`。那里是 three.js 0.187 的 `three.module.js`、`three.core.js` 及 `GLTFLoader`、`Reflector`、两个工具模块的未压缩副本（约 2.3MB，MIT，授权声明保留在 `vendor/three/LICENSE`）。不打包的代价是首屏多下载约 300KB gzip，换来改完 `*.js` 刷新即可生效。升级 three 时从 `node_modules/three` 重新拷贝这 6 个文件即可，`node_modules` 本身不是运行依赖。
 
-WASD 移动、Shift 跑、空格跳（按住跳得更高）、跳向可够到的台沿自动翻上；点击锁定鼠标，Esc 解锁，滚轮调距离，R 复位，H 切换界面。按键或点击后开启合成环境声。无计分、无 NPC，不开放室内。可从正门往西沿湖走，绕过西侧楼梯间，经北停车区、东北斜角、东侧架空连廊回到前广场。
+WASD 移动、按住 Shift 或鼠标左键跑（左键拖动仍可转向）、空格跳（按住跳得更高）、跳向可够到的台沿自动翻上；点击锁定鼠标，Esc 解锁，滚轮调距离，R 复位，H 切换界面。按键或点击后开启合成环境声。无计分、无 NPC，不开放室内。可从正门往西沿湖走，绕过西侧楼梯间，经北停车区、东北斜角、东侧架空连廊回到前广场。
 
 ## 还原依据与限制
 

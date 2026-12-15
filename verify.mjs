@@ -1,4 +1,4 @@
-// Run with a local Vite server and playwright-core installed in tmp/.
+// Run with a static HTTP server and playwright-core installed in tmp/.
 import { chromium } from './tmp/node_modules/playwright-core/index.mjs'
 import assert from 'node:assert/strict'
 const browser = await chromium.launch({ channel: 'chrome' }),
@@ -9,8 +9,58 @@ try {
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text())
   })
-  await page.goto((process.argv[2] || 'http://localhost:5174/') + '?inspect')
+  await page.goto((process.argv[2] || 'http://localhost:8080/') + '?inspect')
   await page.waitForFunction(() => window.view)
+  await page.mouse.move(500, 400)
+  await page.mouse.down()
+  await page.mouse.move(520, 400)
+  assert.ok(await page.evaluate(() => view.keys.has('MouseLeft')))
+  await page.keyboard.down('Shift')
+  await page.mouse.up()
+  assert.ok(await page.evaluate(() => !view.keys.has('MouseLeft') && view.keys.has('ShiftLeft')))
+  await page.keyboard.up('Shift')
+  const transitions = await page.evaluate(() => {
+    const { go, keys, move, pose, p, stairs, hero } = view
+    return [
+      ['lower', 80.12, 64.42, Math.PI],
+      ['middle', 94.12, 149.42, Math.PI],
+      ['upper', 80.12, 234.42, Math.PI],
+      ['diagonal', 0, 16, Math.PI / 4],
+      ['reverse', 0, 16, 0],
+      ['stop', 0, 16, 0],
+      ['parallel', 0, 15.22, Math.PI / 2],
+      ['ShiftLeft', 0, 35, 0],
+      ['MouseLeft', 0, 35, 0],
+    ].map(([name, x, z, yaw]) => {
+      go(x, z, yaw)
+      let plants = 0, maxHip = 0, last, rest, drift
+      for (let frame = 0; frame < 165; frame++) {
+        keys.clear()
+        if (name === 'MouseLeft' || name === 'ShiftLeft') keys.add(name)
+        if (name !== 'stop' || frame < 46 || frame > 90)
+          keys.add(name === 'reverse' && frame > 60 ? 'KeyS' : 'KeyW')
+        for (let i = 0; i < 3; i++) move(1 / 180)
+        pose(1 / 60)
+        const y = hero.getObjectByName('Torso').getWorldPosition(p.clone()).y
+        if (frame) maxHip = Math.max(maxHip, Math.abs(y - last))
+        last = y
+        if (stairs.weight === 1) plants++
+        if (frame === 76) rest = p.clone()
+        if (frame === 90) drift = rest.distanceTo(p)
+      }
+      keys.clear()
+      return { name, plants, maxHip, drift, y: p.y, z: p.z }
+    })
+  })
+  for (const test of transitions) {
+    assert.ok(test.maxHip < 0.06, test.name)
+    if (['lower', 'middle', 'upper'].includes(test.name)) assert.ok(test.y >= 1.8 && test.plants > 0)
+    if (test.name === 'parallel') assert.equal(test.plants, 0)
+    if (test.name === 'stop') assert.ok(test.drift < 0.001 && test.y > 0.8)
+    if (test.name === 'diagonal') assert.ok(test.y > 0.8)
+    if (test.name === 'reverse') assert.ok(test.z > 16)
+  }
+  assert.equal(transitions.at(-1).z, transitions.at(-2).z)
   const report = await page.evaluate(async () => {
     const { go, keys, move, p, state, r } = view
     go(0, 19)
@@ -78,6 +128,7 @@ try {
           reversals = 0,
           maxSlip = 0,
           maxHipDelta = 0,
+          minDownClearance = Infinity,
           lastHip
         const levels = new Set()
         for (let frame = 0; frame < (run ? 460 : 850); frame++) {
@@ -88,7 +139,10 @@ try {
           if (lastHip !== undefined) maxHipDelta = Math.max(maxHipDelta, Math.abs(hip - lastHip))
           lastHip = hip
           if (view.stairs.weight === 1) {
-            const { foot, support } = view.stairs.plan
+            const { foot, support, previous, next, t } = view.stairs.plan
+            // A planted sole alone cannot detect a crouch during downhill transfer.
+            if (previous.y > support.y && support.y > next.y && t >= 0.4 && t <= 0.55)
+              minDownClearance = Math.min(minDownClearance, hip - support.y)
             const sole = view.hero.getObjectByName('Foot' + foot).localToWorld(p.clone().set(0, -0.11, 0.037))
             levels.add(Math.round(sole.y * 100))
             maxSlip = Math.max(
@@ -107,6 +161,7 @@ try {
           down,
           maxDelta,
           maxHipDelta,
+          minDownClearance: down ? minDownClearance : null,
           maxSlip,
           levels: levels.size,
           reversals,
@@ -232,6 +287,7 @@ try {
   for (const s of report.stairs) {
     assert.ok(s.maxDelta < 0.075 && s.reversals === 0)
     assert.ok(s.levels === 18 && s.maxSlip < 0.002 && s.maxHipDelta < 0.06)
+    if (s.down) assert.ok(Number.isFinite(s.minDownClearance) && s.minDownClearance > 0.4)
     assert.ok(Math.abs(s.height - (s.down ? 0 : 2.55)) < 0.01)
   }
   assert.deepEqual(errors, [])
