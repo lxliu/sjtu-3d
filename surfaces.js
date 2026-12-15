@@ -3,7 +3,7 @@ import * as T from 'three'
 // meshes, instanced paths and sloped walls. Poly Haven CC0 maps, packed ORM.
 const loader = new T.TextureLoader()
 function load(name, color = false) {
-  const t = loader.load(`/surfaces/${name}.webp`)
+  const t = loader.load(new URL(`./public/surfaces/${name}.webp`, import.meta.url).href)
   t.wrapS = t.wrapT = T.RepeatWrapping
   t.anisotropy = 8
   if (color) t.colorSpace = T.SRGBColorSpace

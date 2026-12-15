@@ -2,7 +2,17 @@
 
 按 **1 包图 / 2 下院 / 3 中院 / 4 上院** 快速定位。可沿思源湖东岸连续步行到三院，也可走二层外廊。找连廊时，从下院门牌下穿过过厅，朝湖一侧转向北楼南外廊，在折返梯上二楼，沿外廊往东接向南的连廊，经中院走到上院。室内教室不开放。
 
-本地浏览器第三人称漫游。`npm ci` 后执行 `npm run dev -- --port 5174`，按终端显示的地址进入。`npm run build` 输出 `dist/`，用 HTTP 静态服务器部署在站点根目录。原始场景截图拼图见 [preview.jpg](preview.jpg)。
+浏览器直接打开的第三人称漫游，**没有构建步骤**。克隆后在仓库根目录起任意静态文件服务器即可：
+
+```sh
+python3 -m http.server 8080   # 或 npm run serve
+```
+
+然后访问 <http://localhost:8080/>。也可以用 GitHub Pages 托管：Settings → Pages → Source 选 *Deploy from a branch* → 分支 `main`、目录 `/`，仓库根就是站点根，`.nojekyll` 已就位，首次发布需要一两分钟。
+
+必须经 HTTP 访问；直接双击 `index.html`（`file://`）会被浏览器的模块和 fetch 安全策略拦住。原始场景截图拼图见 [preview.jpg](preview.jpg)。
+
+页面用原生 ES 模块加载，`index.html` 里的 import map 把 `three` 与 `three/addons/` 指向 `vendor/three/`。那里是 three.js 0.187 的 `three.module.js`、`three.core.js` 及 `GLTFLoader`、`Reflector`、两个工具模块的未压缩副本（约 2.3MB，MIT，授权声明保留在 `vendor/three/LICENSE`）。不打包的代价是首屏多下载约 300KB gzip，换来改完 `*.js` 刷新即可生效。升级 three 时从 `node_modules/three` 重新拷贝这 6 个文件即可，`node_modules` 本身不是运行依赖。
 
 WASD 移动、Shift 跑、空格跳（按住跳得更高）、跳向可够到的台沿自动翻上；点击锁定鼠标，Esc 解锁，滚轮调距离，R 复位，H 切换界面。按键或点击后开启合成环境声。无计分、无 NPC，不开放室内。可从正门往西沿湖走，绕过西侧楼梯间，经北停车区、东北斜角、东侧架空连廊回到前广场。
 
@@ -32,4 +42,4 @@ export TMPDIR="$PWD/tmp"
 /Applications/Blender.app/Contents/MacOS/Blender -b -P halls.py
 ```
 
-测试：启动开发服务后，`npm install --prefix tmp playwright-core --cache tmp/npm`，执行 `TMPDIR="$PWD/tmp" node verify.mjs http://localhost:5174/`。脚本在 Chrome 中通过同一运动控制器走完 11 个连续路点、检查正门台阶、跳跃、攀边和湖岸边界，再检查三院过厅、沿湖 16 个路点、折返梯及二层连廊 21 个路点，最后在 1440×900 下分别对正门、湖岸、北面、下院、中院、上院和东岸各取 60 帧采样。调试入口 `?inspect` 仅在 Vite 开发模式中提供。本地参考和测试日志放在 `tmp/`，运行时不依赖该目录。
+测试：起好静态服务器后，`npm install --prefix tmp playwright-core --cache tmp/npm`，执行 `TMPDIR="$PWD/tmp" node verify.mjs http://localhost:8080/`。脚本在 Chrome 中通过同一运动控制器走完 11 个连续路点、检查正门台阶、跳跃、攀边和湖岸边界，再检查三院过厅、沿湖 16 个路点、折返梯及二层连廊 21 个路点，最后在 1440×900 下分别对正门、湖岸、北面、下院、中院、上院和东岸各取 60 帧采样。URL 加 `?inspect` 会暴露 `window.view` 供测试脚本驱动，线上同样可用，仅用于调试。本地参考和测试日志放在 `tmp/`，运行时不依赖该目录。

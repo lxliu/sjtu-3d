@@ -36,7 +36,9 @@ const fill = new T.DirectionalLight(0xffecde, 0.57)
 fill.position.set(-5, 3, 5)
 scene.add(sun, sun.target, fill, new T.HemisphereLight(0xe0f1ff, 0xffe1d9, 1.41))
 const loader = new GLTFLoader(),
-  [lib, kid] = await Promise.all(['library', 'boy'].map((n) => loader.loadAsync('/' + n + '.glb')))
+  [lib, kid] = await Promise.all(
+    ['library', 'boy'].map((n) => loader.loadAsync(new URL('./public/' + n + '.glb', import.meta.url).href)),
+  )
 library(lib.scene)
 const hero = kid.scene,
   p = new V(), // collision position; visual root follows below
@@ -392,7 +394,7 @@ function frame(now) {
 $('status').remove()
 $('hud').hidden = false
 requestAnimationFrame(frame)
-if (import.meta.env.DEV && location.search === '?inspect')
+if (location.search === '?inspect')
   window.view = {
     p,
     hero,

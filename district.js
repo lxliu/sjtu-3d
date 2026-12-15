@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { scene, library, V, box, post, orb, path, label, instance, line, solid, flush, rnd } from './world.js'
-import halls from './halls.json'
+import halls from './halls.json' with { type: 'json' }
 const pale = 0xe5dfcb,
   iron = 0x404849,
   red = 0x983a2c
@@ -390,21 +390,23 @@ const areas = [
 ].map(([name, x, z]) => ({ name, x, z }))
 export function loadDistrict(loader) {
   for (const a of areas) {
-    a.ready = loader.loadAsync('/' + a.name + '.glb').then(({ scene: obj }) => {
-      library(obj)
-      a.obj = obj
-      obj.traverse((m) => {
-        if (m.isMesh) {
-          m.geometry.computeBoundingSphere()
-          m.userData.range = /_Tile|_Pane|_Paver|_Roof/.test(m.name)
-            ? 220
-            : /_Metal|_Plaster|_Flashing/.test(m.name)
-              ? 113
-              : 74
-        }
+    a.ready = loader
+      .loadAsync(new URL(`./public/${a.name}.glb`, import.meta.url).href)
+      .then(({ scene: obj }) => {
+        library(obj)
+        a.obj = obj
+        obj.traverse((m) => {
+          if (m.isMesh) {
+            m.geometry.computeBoundingSphere()
+            m.userData.range = /_Tile|_Pane|_Paver|_Roof/.test(m.name)
+              ? 220
+              : /_Metal|_Plaster|_Flashing/.test(m.name)
+                ? 113
+                : 74
+          }
+        })
+        return obj
       })
-      return obj
-    })
   }
   return Promise.all(areas.map((a) => a.ready))
 }

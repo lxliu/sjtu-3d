@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { Reflector } from 'three/addons/objects/Reflector.js'
-import shore from './lake.json'
-import footprint from './library.json'
+import shore from './lake.json' with { type: 'json' }
+import footprint from './library.json' with { type: 'json' }
 export const scene = new T.Scene(),
   clock = { value: 0 },
   V = T.Vector3
@@ -28,7 +28,7 @@ export function inside(x, z, a) {
   }
   return hit
 }
-import halls from './halls.json'
+import halls from './halls.json' with { type: 'json' }
 export const solids = []
 const sectors = new Map()
 function index(o) {
