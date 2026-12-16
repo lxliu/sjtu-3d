@@ -1,6 +1,6 @@
 # 思源漫游 · 上海交通大学闵行校区 V3
 
-按 **1 包图 / 2 下院 / 3 中院 / 4 上院** 快速定位。可沿思源湖东岸连续步行到三院，也可走二层外廊。找连廊时，从下院门牌下穿过过厅，朝湖一侧转向北楼南外廊，在折返梯上二楼，沿外廊往东接向南的连廊，经中院走到上院。室内教室不开放。
+按 **1 包图 / 2 下院 / 3 中院 / 4 上院 / 5 思源门** 快速定位。可沿思源湖东岸连续步行到三院，也可走二层外廊。找连廊时，从下院门牌下穿过过厅，朝湖一侧转向北楼南外廊，在折返梯上二楼，沿外廊往东接向南的连廊，经中院走到上院。室内教室不开放。
 
 浏览器直接打开的第三人称漫游，**没有构建步骤**。克隆后在仓库根目录起任意静态文件服务器即可：
 
@@ -12,11 +12,11 @@ python3 -m http.server 8080   # 或 npm run serve
 
 必须经 HTTP 访问；直接双击 `index.html`（`file://`）会被浏览器的模块和 fetch 安全策略拦住。原始场景截图拼图见 [preview.jpg](preview.jpg)。
 
-每次发布前只需更新 `index.html` 中的 `const release`（例如 `20261215-2`）。此版本只更新游戏代码、CSS 和 JSON。模型按文件、贴图按组单独使用 `assets.js` 的 `versions`；替换人物或图书馆模型时同步更新 `sizes` 字节数。引擎、图标和启动背景单独在 `index.html` 维护版本。首屏进度统计两份 GLB 的解码前文件字节数，不代表全站流量。教学楼在首帧后加载，加载失败可重新选择地点重试。新增模块或 JSON 时同步登记到 import map 的列表。新版本在浏览器取得新版 `index.html` 后生效，已打开的页面需要刷新。
+每次发布前只需更新 `index.html` 中的 `const release`（例如 `20261215-2`）。此版本只更新游戏代码、CSS 和 JSON。模型按文件、贴图按组单独使用 `assets.js` 的 `versions`；替换人物或图书馆模型时同步更新 `sizes` 字节数。引擎、图标和启动背景单独在 `index.html` 维护版本。首屏进度统计两份 GLB 的解码前文件字节数，不代表全站流量。三座教学楼和思源门片区在首帧后加载，加载失败可重新选择地点重试。新增模块或 JSON 时同步登记到 import map 的列表。新版本在浏览器取得新版 `index.html` 后生效，已打开的页面需要刷新。
 
 页面用原生 ES 模块加载，`index.html` 里的 import map 把 `three` 与 `three/addons/` 指向 `vendor/three/`。那里是 three.js 0.187 的 `three.module.js`、`three.core.js` 及 `GLTFLoader`、`Reflector`、两个工具模块的未压缩副本（约 2.3MB，MIT，授权声明保留在 `vendor/three/LICENSE`）。不打包的代价是首屏多下载约 300KB gzip，换来改完 `*.js` 刷新即可生效。升级 three 时从 `node_modules/three` 重新拷贝这 6 个文件即可，`node_modules` 本身不是运行依赖。
 
-手机：点击「开始漫游」即可竖屏或横屏游玩，随时可旋转手机，不锁定方向。左半屏任意位置轻推走、推满跑；右侧滑动转视角、双指捏合缩放，右下箭头跳跃。右上菜单可回到起点或传送到三座教学楼，支持全屏的浏览器另有全屏开关。`node verify-mobile.mjs` 可用 Chrome 模拟多指操作（依赖同 `verify.mjs`），不代替真机测试。
+手机：点击「开始漫游」即可竖屏或横屏游玩，随时可旋转手机，不锁定方向。左半屏任意位置轻推走、推满跑；右侧滑动转视角、双指捏合缩放，右下箭头跳跃。右上菜单可回到起点或传送到三座教学楼或思源门，支持全屏的浏览器另有全屏开关。`node verify-mobile.mjs` 可用 Chrome 模拟多指操作（依赖同 `verify.mjs`），不代替真机测试。
 
 WASD 移动、按住 Shift 或鼠标左键跑（左键拖动仍可转向）、空格跳（按住跳得更高）、跳向可够到的台沿自动翻上；点击锁定鼠标，Esc 解锁，滚轮调距离，R 复位，H 切换界面。按键或点击后开启合成环境声。无计分、无 NPC，不开放室内。可从正门往西沿湖走，绕过西侧楼梯间，经北停车区、东北斜角、东侧架空连廊回到前广场。
 
@@ -46,4 +46,12 @@ export TMPDIR="$PWD/tmp"
 /Applications/Blender.app/Contents/MacOS/Blender -b -P halls.py
 ```
 
-测试：起好静态服务器后，`npm install --prefix tmp playwright-core --cache tmp/npm`，执行 `TMPDIR="$PWD/tmp" node verify.mjs http://localhost:8080/`。脚本在 Chrome 中通过同一运动控制器走完 11 个连续路点、检查正门台阶、跳跃、攀边和湖岸边界，再检查三院过厅、沿湖 16 个路点、折返梯及二层连廊 21 个路点，最后在 1440×900 下分别对正门、湖岸、北面、下院、中院、上院和东岸各取 60 帧采样。URL 加 `?inspect` 会暴露 `window.view` 供测试脚本驱动，线上同样可用，仅用于调试。本地参考和测试日志放在 `tmp/`，运行时不依赖该目录。
+### 思源门至思源湖南岸
+
+按 **5** 从东川路 800 号同侧人行道出发，穿过校门桥，直行至菁菁堂广场。向左可走到菁菁堂台阶；沿中轴绕过花坛，站到中国地图上可拉远镜头俯瞰。旗杆北侧穿过树带是《雄鹰展翅》。绕到湖东岸即可回到包图。东川路车道、菁菁堂室内和老行政楼不开放。
+
+- `south.js` 以雄鹰基座为原点，沿旗杆和校门斜向校准，接入已有湖岸。参考[校园电子地图](https://map.sjtu.edu.cn/)闵行三维图层、OpenStreetMap 的国旗杆、鹰、中国地图轮廓、菁菁堂及东新河位置。仅加载小型脚本和两张 WebP，未打包航拍和摄影参考。替换两张贴图时更新 `south.js` 的 URL 版本。
+- [思源门校史](https://news.sjtu.edu.cn/hlxy/20190221/96079.html)、[菁菁堂大修工程](https://jjc.sjtu.edu.cn/info/1043/1296.htm)、[校报对雕塑及仰思坪的介绍](https://news.sjtu.edu.cn/jdyw/20180404/8530.html)、[思源湖景观照片](https://qyjt.sjtu.edu.cn/Data/View/472)、[升旗仪式现场](https://news.sjtu.edu.cn/jdyw/20251003/214969.html)用于核对结构、比例及视线。校徽来自[交大官网](https://www.sjtu.edu.cn/resource/assets/img/svg/Min-logo-pic.svg)。鹰翼、台基、桥拱曲线、门房、植栽、铺装高差根据照片推断，不是扫描或施工图模型。
+- 彩石拼地图采用[DataV 省级轮廓](https://geo.datav.aliyun.com/areas_v3/bound/100000_full.json)投影生成，配色和拼缝为美术近似，并非现场逐块拓印或标准地图。
+
+测试：起好静态服务器后，`npm install --prefix tmp playwright-core --cache tmp/npm`，执行 `TMPDIR="$PWD/tmp" node verify.mjs http://localhost:8080/`。脚本在 Chrome 中通过同一运动控制器走完 11 个连续路点、检查正门台阶、跳跃、攀边和湖岸边界，再检查三院过厅、沿湖 16 个路点、折返梯及二层连廊 21 个路点，再从东川路连续走到包图入口、从广场登菁菁堂、穿过两侧步行通道并验证河岸边界，最后在 1440×900 下对十个机位各取 60 帧采样。URL 加 `?inspect` 会暴露 `window.view` 供测试脚本驱动，线上同样可用，仅用于调试。本地参考和测试日志放在 `tmp/`，运行时不依赖该目录。

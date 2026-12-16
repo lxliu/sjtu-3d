@@ -9,6 +9,7 @@ import { stairGait } from './stairs.js'
 import { scene, library, reflectCampus, updateWorld, floor, valid, V, water } from './world.js'
 import './campus.js'
 import './garden.js'
+import { southPoint, southLocal, gateAngle, openSouth } from './world.js'
 import { detail, loadDistrict } from './district.js'
 import { setLevel } from './world.js'
 import { sound, startAudio } from './audio.js'
@@ -88,8 +89,21 @@ hero.traverse((o) => {
   }
 })
 reflectCampus(r, lib.scene, hero)
-const halls = ['下院', '中院', '上院']
-const hallState = ['loading', 'loading', 'loading']
+const halls = ['下院', '中院', '上院', '思源门']
+const hallState = halls.map(() => 'loading')
+let animateSouth
+async function loadSouth() {
+  hallStatus(3, 'loading')
+  try {
+    const { buildSouth } = await import('./south.js')
+    animateSouth = await buildSouth()
+    openSouth()
+    hallStatus(3, 'ready')
+  } catch (error) {
+    console.error(error)
+    hallStatus(3, 'failed')
+  }
+}
 let noticeTimer
 function hallStatus(i, state) {
   hallState[i] = state
@@ -183,21 +197,32 @@ onkeydown = (e) => {
 }
 function travel(code) {
   if (code === 'KeyR' || code === 'Digit1') reset()
-  const view = { Digit2: [128, 71.5, 1.57], Digit3: [140, 156.5, 1.57], Digit4: [101, 243.5, 1.57] }[code]
+  const view = {
+    Digit2: [128, 71.5, 1.57],
+    Digit3: [140, 156.5, 1.57],
+    Digit4: [101, 243.5, 1.57],
+    Digit5: [...southPoint(4, 228), gateAngle],
+  }[code]
   if (view) {
     const i = Number(code.slice(-1)) - 2
     if (hallState[i] !== 'ready') {
-      if (hallState[i] === 'failed') loadDistrict(loader, i, hallStatus)
+      if (hallState[i] === 'failed') i === 3 ? loadSouth() : loadDistrict(loader, i, hallStatus)
       notify(halls[i] + '正在加载，请稍后再试')
       return false
     }
     reset()
-    p.set(view[0], 0, view[1])
+    p.set(view[0], floor(view[0], view[1]), view[1])
     hero.position.copy(p)
     yaw = view[2]
     hero.rotation.y = yaw + Math.PI
     pitch = -0.018
   }
+}
+// Give the large stone mosaic enough room to fit in a top-down view.
+function zoomLimit() {
+  if (!animateSouth || p.z < 290) return 12
+  const [u, v] = southLocal(p.x, p.z)
+  return Math.abs(u) < 16 && v > 36 && v < 86 ? Math.min(46, 24 / Math.min(1, cam.aspect)) : 12
 }
 const pad = controls(r.domElement, {
   travel,
@@ -207,10 +232,10 @@ const pad = controls(r.domElement, {
   },
   turn: (dx, dy) => {
     yaw -= dx
-    pitch = clamp(pitch + dy, -0.18, 1.32)
+    pitch = clamp(pitch + dy, -0.18, zoomLimit() > 12 ? 1.55 : 1.32)
   },
   zoom: (delta) => {
-    zoom = clamp(zoom + delta, 2.15, 12)
+    zoom = clamp(zoom + delta, 2.15, zoomLimit())
   },
 })
 onkeyup = (e) => keys.delete(e.code)
@@ -238,10 +263,10 @@ document.onpointerlockchange = () => {
 onmousemove = (e) => {
   if (document.pointerLockElement || e.buttons) {
     yaw -= e.movementX * 0.0037
-    pitch = clamp(pitch + e.movementY * 0.0029, -0.18, 1.32)
+    pitch = clamp(pitch + e.movementY * 0.0029, -0.18, zoomLimit() > 12 ? 1.55 : 1.32)
   }
 }
-onwheel = (e) => (zoom = clamp(zoom + e.deltaY * 0.007, 2.15, 12))
+onwheel = (e) => (zoom = clamp(zoom + e.deltaY * 0.007, 2.15, zoomLimit()))
 // Keep collisions on the actual treads. Two low-pass stages smooth the visible
 // root; a short look-ahead compensates their delay while running uphill.
 function move(dt) {
@@ -394,7 +419,18 @@ function pose(dt) {
   shadow.position.set(p.x - 0.12, h + 0.049, p.z - 0.05)
   shadow.material.opacity = 0.86 / (1 + Math.max(0, p.y - h))
 }
+function southName(x, z) {
+  if (!animateSouth || z < 239) return ''
+  const [u, v] = southLocal(x, z)
+  if (v > 154) return '思源门'
+  if (u > 30 || v < -21) return ''
+  if (v > 79) return u < -44 ? '菁菁堂' : '菁菁堂广场'
+  return v > 19 ? '仰思坪' : '雄鹰展翅'
+}
 function camera(dt) {
+  const limit = zoomLimit()
+  if (zoom > limit) zoom = T.MathUtils.damp(zoom, limit, 5, dt)
+  if (limit === 12 && pitch > 1.32) pitch = T.MathUtils.damp(pitch, 1.32, 5, dt)
   focusY = T.MathUtils.damp(focusY, hero.position.y + 1.27, ground ? 34 : 16, dt)
   // When looking downhill, raise the boom over the stairs instead of repeatedly
   // shortening it against successive risers. Walls still use the collision ray.
@@ -424,7 +460,8 @@ function camera(dt) {
   cam.lookAt(focus)
   $('compass').style.transform = `rotate(${yaw - 0.11}rad)`
   $('place').textContent =
-    p.z > 209 && p.x > 33
+    southName(p.x, p.z) ||
+    (p.z > 209 && p.x > 33
       ? '上院'
       : p.z > 121 && p.x > 62
         ? '中院'
@@ -434,7 +471,7 @@ function camera(dt) {
             ? '思源湖畔'
             : p.z > 19 && p.x > 7
               ? '思源广场'
-              : '包玉刚图书馆'
+              : '包玉刚图书馆')
   if (sun.target.position.distanceTo(p) > 12 || sun.position.y < 20) {
     sun.target.position.copy(p)
     sun.position.copy(p).add(new V(59, 83, 28))
@@ -451,6 +488,7 @@ function frame(now) {
   fx.draw(dt)
   camera(dt)
   detail(p)
+  animateSouth?.(elapsed, p)
   updateWorld(elapsed, cam)
   sound('shore', p.z)
   render(scene)
@@ -471,7 +509,10 @@ $('hud').hidden = false
 $('status').style.opacity = '0'
 $('status').style.pointerEvents = 'none'
 setTimeout(() => $('status').remove(), 420)
-requestAnimationFrame(() => halls.forEach((_, i) => loadDistrict(loader, i, hallStatus)))
+requestAnimationFrame(() => {
+  loadSouth()
+  for (let i = 0; i < 3; i++) loadDistrict(loader, i, hallStatus)
+})
 if (location.search === '?inspect')
   window.view = {
     p,

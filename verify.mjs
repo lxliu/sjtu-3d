@@ -10,7 +10,18 @@ try {
     if (m.type() === 'error') errors.push(m.text())
   })
   await page.goto((process.argv[2] || 'http://localhost:8080/') + '?inspect')
-  await page.waitForFunction(() => window.view)
+  await page.waitForFunction(
+    () => window.view && document.querySelector('nav span:last-child')?.textContent === '思源门',
+  )
+  await page.keyboard.press('5')
+  assert(await page.evaluate(() => view.p.z > 480 && view.valid(view.p.x, view.p.z)))
+  await page.evaluate(() => {
+    const a = 0.236
+    view.go(-4.7 + 56.4 * Math.sin(a), 270 + 56.4 * Math.cos(a), a, 1.5)
+  })
+  await page.mouse.wheel(0, 3600)
+  await page.waitForFunction(() => view.cam.position.distanceTo(view.p) > 22)
+  await page.keyboard.press('1')
   await page.mouse.move(500, 400)
   await page.mouse.down()
   await page.mouse.move(520, 400)
@@ -33,7 +44,11 @@ try {
       ['MouseLeft', 0, 35, 0],
     ].map(([name, x, z, yaw]) => {
       go(x, z, yaw)
-      let plants = 0, maxHip = 0, last, rest, drift
+      let plants = 0,
+        maxHip = 0,
+        last,
+        rest,
+        drift
       for (let frame = 0; frame < 165; frame++) {
         keys.clear()
         if (name === 'MouseLeft' || name === 'ShiftLeft') keys.add(name)
@@ -152,7 +167,9 @@ try {
             }
             // During heel lift the toe, not the centre of the sole, is stationary.
             const { toe, dir } = view.stairs.plan
-            const sole = view.hero.getObjectByName('Foot' + foot).localToWorld(p.clone().set(0, -0.11, 0.037 + toe))
+            const sole = view.hero
+              .getObjectByName('Foot' + foot)
+              .localToWorld(p.clone().set(0, -0.11, 0.037 + toe))
             levels.add(Math.round(sole.y * 100))
             maxSlip = Math.max(
               maxSlip,
@@ -178,13 +195,15 @@ try {
           height: view.hero.position.y,
         })
       }
-    function traverse(x, z, points, elevated = false) {
-      go(x, z)
+    function traverse(x, z, points, elevated = false, yaw = 0) {
+      go(x, z, yaw)
+      const cs = Math.cos(yaw),
+        sn = Math.sin(yaw)
       for (const [index, [u, v]] of points.entries()) {
         let hit = false
         for (let i = 0; i < 2200; i++) {
-          const dx = u - p.x,
-            dz = v - p.z
+          const dx = (u - p.x) * cs - (v - p.z) * sn,
+            dz = (u - p.x) * sn + (v - p.z) * cs
           keys.clear()
           if (Math.hypot(dx, dz) < 0.175) {
             hit = true
@@ -260,6 +279,83 @@ try {
         [64, 243],
       ]),
     }
+    // Survey landmarks in the entrance frame, followed by the existing eastern lake walk.
+    const axis = 0.236,
+      south = (u, v) => [
+        -4.7 + u * Math.cos(axis) + v * Math.sin(axis),
+        270 - u * Math.sin(axis) + v * Math.cos(axis),
+      ]
+    const path = (points) => points.map(([u, v]) => south(u, v))
+    courts.gateToLibrary = traverse(
+      ...south(4, 228),
+      [
+        ...path([
+          [4, 150],
+          [4, 122],
+          [8.6, 88],
+          [8.6, 70],
+          [5, 51],
+          [4, 38],
+          [3, 19],
+          [10, 10],
+          [10, -9],
+          [18, -18],
+          [26, -19],
+          [31, -26],
+          [33, -36],
+        ]),
+        [25, 232],
+        [34, 244],
+        [35, 229],
+        [35, 219],
+        [51, 206],
+        [68, 198],
+        [72, 187],
+        [70, 164],
+        [64, 152],
+        [59, 120],
+        [57, 101],
+        [55, 90],
+        [53, 82],
+        [54, 76],
+        [37, 60],
+        [32, 49],
+        [30, 34],
+        [21, 22],
+        [0, 19],
+        [0, -3.1],
+      ],
+      false,
+      axis,
+    )
+    if (p.y < 2.5) throw Error('Library landing not reached')
+    courts.auditorium = traverse(
+      ...south(-4, 224),
+      path([
+        [-4, 120],
+        [-40, 120],
+        [-52, 129],
+        [-66, 134],
+        [-73, 131],
+        [-76, 129],
+      ]),
+      false,
+      axis,
+    )
+    if (Math.abs(p.y - 1.55) > 0.01) throw Error('Jingjing landing not reached')
+    for (const side of [-1, 1]) {
+      if (view.valid(...south(side * 14, 167))) throw Error('River bank open')
+      courts['footpath' + side] = traverse(
+        ...south(side * 9.43, 224),
+        path([
+          [side * 9.43, 195],
+          [side * 9.43, 153],
+          [side * 9.43, 118],
+        ]),
+        false,
+        axis,
+      )
+    }
     const fps = []
     for (const args of [
       [-6.8, 38, -0.158, -0.067],
@@ -269,6 +365,9 @@ try {
       [140, 156.5, 1.57, -0.018],
       [101, 243.5, 1.57, -0.018],
       [61, 132, 1.57, 0.08],
+      [...south(4, 210), axis, -0.08],
+      [...south(-50, 118), axis + 1.63, -0.15],
+      [...south(0, 15), axis, -0.17],
     ]) {
       go(...args)
       for (let i = 0; i < 8; i++) await new Promise(requestAnimationFrame)

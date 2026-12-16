@@ -108,7 +108,7 @@ function crown(x, y, z, r, color, num = 48) {
     )
   }
 }
-function tree(x, z, s = 1, willow = false, y = 0) {
+export function tree(x, z, s = 1, willow = false, y = 0) {
   const far = x < -75 || x > 164 || (z > 70 && x < 30) || z < -67,
     wood = willow ? 'willow' : 'bark',
     green = palette[Math.floor(rnd() * palette.length)]
@@ -221,8 +221,7 @@ for (const [x, z] of [
   [26, 249],
 ])
   if (!inside(x, z, lake)) tree(x, z, 0.92 + rnd() * 0.38, true)
-for (let j = 0; j < 16; j++)
-  tree(-60 + 6.35 * j, 239 + 0.62 * (-60 + 6.35 * j) + rnd() * 6, 1.16 + rnd() * 0.46)
+
 for (let [x, z] of [
   [15, 169],
   [17, 175],
@@ -321,7 +320,7 @@ for (let j = 0; j < 43; j++) {
   tree(168 + rnd() * 5, z, 0.95 + rnd() * 0.75)
   if (j % 2 === 1) tree(176 + rnd() * 3, z, 1.29)
 }
-for (let j = 0; j < 22; j++) tree(9 + j * 7.6, 354 + rnd() * 9, 1 + rnd())
+for (let j = 5; j < 22; j++) tree(9 + j * 7.6, 354 + rnd() * 9, 1 + rnd())
 for (let [x, z, w] of [
   [66, 46, 59],
   [79, 131, 59],
@@ -399,16 +398,20 @@ for (let i = 0; i < 6300; i++) {
     continue
   spray(x, 0.104, z, 0.38, 0.32, new T.Color(i % 22 ? 0x8bc530 : 0xffee86), [0, 1, 0], rnd() * 6)
 }
-for (let { p, n, u, c, i } of cells.values()) {
-  let geo = new T.BufferGeometry()
-  for (let [key, arr, num] of [
-    ['position', p, 3],
-    ['normal', n, 3],
-    ['color', c, 3],
-    ['uv', u, 2],
-  ])
-    geo.setAttribute(key, new T.Float32BufferAttribute(arr, num))
-  geo.setIndex(i)
-  mesh(geo, mat, true)
+export function finishTrees() {
+  for (let { p, n, u, c, i } of cells.values()) {
+    let geo = new T.BufferGeometry()
+    for (let [key, arr, num] of [
+      ['position', p, 3],
+      ['normal', n, 3],
+      ['color', c, 3],
+      ['uv', u, 2],
+    ])
+      geo.setAttribute(key, new T.Float32BufferAttribute(arr, num))
+    geo.setIndex(i)
+    mesh(geo, mat, true)
+  }
+  cells.clear()
+  flush()
 }
-flush()
+finishTrees()

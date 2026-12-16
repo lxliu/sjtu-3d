@@ -175,7 +175,7 @@
       <div id="compass"></div>
       10:00
     </aside>
-    <nav><kbd>1</kbd> 包图 <kbd>2</kbd> <span>下院</span> <kbd>3</kbd> <span>中院</span> <kbd>4</kbd> <span>上院</span></nav>
+    <nav><kbd>1</kbd> 包图 <kbd>2</kbd> <span>下院</span> <kbd>3</kbd> <span>中院</span> <kbd>4</kbd> <span>上院</span> <kbd>5</kbd> <span>思源门</span></nav>
     <footer>
       <kbd>WASD</kbd>移动 <kbd>Shift / 左键</kbd>跑 <kbd>空格</kbd>跳 / 攀边 <kbd>鼠标</kbd>拖动转向 · 滚轮缩放
       <kbd>R</kbd>复位 <kbd>H</kbd>隐藏
@@ -184,7 +184,7 @@
   </div>
   <script>
     // Bump once per release. Query strings do not propagate to child imports.
-    const release = '20261216-1'
+    const release = '20261216-2'
     const versioned = path => path + '?v=' + encodeURIComponent(release)
     document.getElementById('site-icon').href = './public/sjtu-icon.png?v=20261215-1'
     if (matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0) {
@@ -194,7 +194,7 @@
       document.head.append(css)
     }
     const imports = {}
-    for (const name of ['main', 'mobile', 'assets', 'audio', 'campus', 'district', 'finish', 'garden',
+    for (const name of ['main', 'mobile', 'assets', 'audio', 'campus', 'district', 'finish', 'garden', 'south',
                         'motion', 'stairs', 'surfaces', 'world', 'lake.json', 'library.json',
                         'halls.json', 'public/sjtu-relief.json']) {
       const path = './' + name + (name.endsWith('.json') ? '' : '.js')

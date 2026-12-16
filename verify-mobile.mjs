@@ -94,6 +94,18 @@ try {
   await wait(250)
   assert(await p.isHidden('#sheet'))
   assert.equal((await pos())[0], 140)
+  await p.tap('#menu')
+  await p.waitForFunction(
+    () => document.querySelector('#places button:nth-child(5)')?.textContent === '思源门',
+  )
+  await p.tap('#places button:nth-child(5)')
+  const gate = await pos()
+  assert(gate[2] > 480)
+  await send('Start', [90, 660])
+  await send('Move', [90, 590])
+  await wait(420)
+  await send('End')
+  assert((await pos())[2] < gate[2] - 1)
   assert.equal(errors.length, 0)
   console.log('OK')
 } finally {

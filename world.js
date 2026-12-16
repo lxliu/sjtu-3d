@@ -77,13 +77,33 @@ export function onBridge(x, z) {
   const i = (-42 - x) / 0.42
   return i >= -1 && i < 58 && Math.abs(z - (57 + i * 0.24 - 0.88 * Math.sin(i * 0.13))) < 1.05
 }
+// South approach: origin at the eagle, local +v towards Dongchuan Road.
+export const gateAngle = 0.236,
+  cs = Math.cos(gateAngle),
+  sn = Math.sin(gateAngle)
+export const southPoint = (u, v) => [-4.7 + u * cs + v * sn, 270 + v * cs - u * sn]
+export const southLocal = (x, z) => [(x + 4.7) * cs - (z - 270) * sn, (x + 4.7) * sn + (z - 270) * cs]
+let southReady = false
+export function openSouth() {
+  southReady = true
+}
+function approach(x, z) {
+  if (!southReady || z < 190) return false
+  const [u, v] = southLocal(x, z)
+  if (v < -68 || v > 231) return false
+  if (v > 154 && v < 180) return Math.abs(u) < 11.35
+  if (v >= 180) return Math.abs(u) <= (v > 223 ? 24 : 16)
+  if (v >= 82) return u >= -139 && u <= 33
+  return u >= -72 && u <= 31
+}
 export function valid(x, z) {
   const bounds = x >= -68 && x <= 159 && z >= -61 && z <= (x < 16 ? 72 : 333)
-  return bounds && (onBridge(x, z) || !inside(x, z, lake))
+  return (bounds || approach(x, z)) && (onBridge(x, z) || !inside(x, z, lake))
 }
 import { materials } from './surfaces.js'
 export { materials }
 const glass = new T.MeshStandardMaterial({ color: 0x608294, roughness: 0.25, metalness: 0.13 })
+materials.glazing = glass
 const surroundings = new T.WebGLCubeRenderTarget(512, {
   generateMipmaps: true,
   minFilter: T.LinearMipmapLinearFilter,
@@ -100,7 +120,15 @@ glass.onBeforeCompile = (s) => {
   s.uniforms.surroundings = { value: surroundings.texture }
   s.vertexShader =
     'varying vec3 wp;\n' +
-    s.vertexShader.replace('#include <project_vertex>', 'wp=position;\n#include <project_vertex>')
+    s.vertexShader.replace(
+      '#include <project_vertex>',
+      `vec4 localPane=vec4(position,1.);
+ #ifdef USE_INSTANCING
+ localPane=instanceMatrix*localPane;
+ #endif
+ wp=(modelMatrix*localPane).xyz;
+ #include <project_vertex>`,
+    )
   s.fragmentShader =
     'uniform samplerCube surroundings;varying vec3 wp;\n' +
     s.fragmentShader.replace(
@@ -280,6 +308,14 @@ const ground = shape([
   [-300, 560],
 ])
 ground.holes = [
+  shape(
+    [
+      [-188, 155],
+      [188, 155],
+      [188, 179],
+      [-188, 179],
+    ].map(([u, v]) => southPoint(u, v)),
+  ),
   shape([...lake.slice(0, 65), ...lake.slice(64, 125).map(([x, z]) => [x, z - 5]), ...lake.slice(124)]),
 ]
 const turf = mesh(new T.ShapeGeometry(ground).rotateX(-Math.PI / 2), materials.grass)

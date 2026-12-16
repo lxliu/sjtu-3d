@@ -574,7 +574,6 @@ for (let i = 0; i < 13; i++) {
 // eastern and southern skyline
 for (let [x, z, w, h, d] of [
   [-90, 205, 34, 14, 22],
-  [-15, 258, 35, 15, 22],
   [-13, -99, 84, 14, 17],
 ]) {
   box(x, h / 2, z, w, h, d, red)
