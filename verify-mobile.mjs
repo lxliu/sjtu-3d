@@ -63,6 +63,21 @@ try {
   let z = await pos()
   console.log(x, z)
   assert(z[4] < x[4] - 1 && Math.abs(z[2] - x[2]) < 0.05)
+  // After a pinch, simulate browser UI resizing and a missing touchend.
+  await send('Start', [120, 260])
+  await p.evaluate(() => window.dispatchEvent(new Event('resize')))
+  assert(await p.isVisible('#stick'))
+  await p.evaluate(() =>
+    window.addEventListener('touchend', (e) => e.stopImmediatePropagation(), { capture: true, once: true }),
+  )
+  await send('End')
+  await send('Start', [165, 260])
+  await send('Move', [165, 200])
+  await wait(350)
+  assert.equal(await p.locator('#stick').evaluate((el) => el.style.left), '165px')
+  assert((await pos())[2] < z[2] - 0.4)
+  await send('Cancel')
+  assert(await p.isHidden('#stick'))
   await p.tap('#menu')
   await p.tap('#places button:nth-child(3)')
   assert.equal((await pos())[0], 140)

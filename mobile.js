@@ -37,9 +37,10 @@ export function controls(canvas, actions) {
     look.clear()
   }
   function layout() {
-    release()
     const portrait = innerHeight > innerWidth
     sheet.hidden = started && !portrait && !menu
+    // Safari's address bar can resize a live landscape game mid-gesture.
+    if (!sheet.hidden) release()
     get('heading').textContent = started && portrait ? '请将手机横过来' : menu ? '前往地点' : '思源漫游'
     get('hint').textContent =
       started && portrait ? '请关闭系统竖屏锁定，再旋转手机' : '左侧轻推走、推满跑 · 右侧滑动转向，双指缩放'
@@ -93,63 +94,77 @@ export function controls(canvas, actions) {
   document.addEventListener('visibilitychange', release)
   layout()
 
-  // Keep each pointer's role even when it crosses the screen midpoint.
-  canvas.addEventListener('pointerdown', (e) => {
-    if (e.pointerType !== 'touch' || !sheet.hidden) return
-    e.preventDefault()
-    canvas.setPointerCapture(e.pointerId)
-    if (!origin && e.clientX < innerWidth / 2) {
-      origin = e
-      stick.style.left = e.clientX + 'px'
-      stick.style.top = e.clientY + 'px'
-      stick.firstChild.style.transform = ''
-      stick.hidden = false
-    } else if (look.size < 2) look.set(e.pointerId, e)
-  })
+  // Touch targets stay fixed from start to end. Reconcile with the browser's
+  // live fingers so a lost end/cancel cannot reserve the movement slot.
+  const leap = get('leap')
+  function stopStick() {
+    origin = null
+    stick.hidden = true
+    pad.x = pad.y = 0
+    pad.run = false
+  }
+  function touch(event) {
+    if (!sheet.hidden) return
+    const active = new Set(Array.from(event.touches, (t) => t.identifier))
+    const starting = event.type === 'touchstart'
+    const changed = Array.from(event.changedTouches)
+    // Safari can reuse an identifier after an interrupted system gesture.
+    if (starting) for (const t of changed) active.delete(t.identifier)
+    if (origin && !active.has(origin.identifier)) stopStick()
+    if (!active.has(finger)) {
+      finger = null
+      pad.jumping = false
+    }
+    for (const id of look.keys()) if (!active.has(id)) look.delete(id)
+
+    const gameTouches = changed.filter((t) => t.target === canvas || leap.contains(t.target))
+    if (!gameTouches.length) return
+    if (event.cancelable) event.preventDefault()
+    for (const t of gameTouches) {
+      const id = t.identifier
+      if (starting) {
+        if (leap.contains(t.target)) {
+          if (!pad.jumping) {
+            finger = id
+            pad.jumping = true
+            actions.jump()
+          }
+        } else if (!origin && t.clientX < innerWidth / 2) {
+          origin = t
+          stick.style.left = t.clientX + 'px'
+          stick.style.top = t.clientY + 'px'
+          stick.firstChild.style.transform = ''
+          stick.hidden = false
+        } else if (look.size < 2) look.set(id, t)
+      } else if (event.type === 'touchmove') {
+        if (origin?.identifier === id) {
+          const dx = t.clientX - origin.clientX,
+            dy = t.clientY - origin.clientY
+          const length = Math.hypot(dx, dy),
+            scale = Math.min(1, 54 / (length || 1))
+          stick.firstChild.style.transform = `translate(${dx * scale}px,${dy * scale}px)`
+          pad.x = length > 9 ? dx / length : 0
+          pad.y = length > 9 ? dy / length : 0
+          pad.run = length >= (pad.run ? 40 : 49)
+        } else if (look.has(id)) {
+          const prev = look.get(id),
+            gap = look.size === 2 ? distance() : 0
+          look.set(id, t)
+          if (look.size === 2) actions.zoom((gap - distance()) * 0.026)
+          else actions.turn((t.clientX - prev.clientX) * 0.006, (t.clientY - prev.clientY) * 0.0045)
+        }
+      }
+    }
+  }
   function distance() {
     const [a, b] = look.values()
     return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
   }
-  canvas.addEventListener('pointermove', (e) => {
-    if (origin?.pointerId === e.pointerId) {
-      const dx = e.clientX - origin.clientX,
-        dy = e.clientY - origin.clientY
-      const length = Math.hypot(dx, dy),
-        scale = Math.min(1, 54 / (length || 1))
-      stick.firstChild.style.transform = `translate(${dx * scale}px,${dy * scale}px)`
-      pad.x = length > 9 ? dx / length : 0
-      pad.y = length > 9 ? dy / length : 0
-      pad.run = length >= (pad.run ? 40 : 49)
-    } else if (look.has(e.pointerId)) {
-      const prev = look.get(e.pointerId),
-        gap = look.size === 2 ? distance() : 0
-      look.set(e.pointerId, e)
-      if (look.size === 2) actions.zoom((gap - distance()) * 0.026)
-      else actions.turn((e.clientX - prev.clientX) * 0.006, (e.clientY - prev.clientY) * 0.0045)
-    }
-  })
-  const leap = get('leap')
-  leap.onpointerdown = (e) => {
-    if (pad.jumping) return
-    leap.setPointerCapture(e.pointerId)
-    finger = e.pointerId
-    pad.jumping = true
-    actions.jump()
-  }
-  function end(e) {
-    if (origin?.pointerId === e.pointerId) {
-      origin = null
-      stick.hidden = true
-      pad.x = pad.y = 0
-      pad.run = false
-    }
-    if (finger === e.pointerId) {
-      finger = null
-      pad.jumping = false
-    }
-    look.delete(e.pointerId)
-  }
-  for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) window.addEventListener(name, end)
+  for (const name of ['touchstart', 'touchmove', 'touchend', 'touchcancel'])
+    document.addEventListener(name, touch, { passive: false })
+  // Keep WebKit's page magnification separate from in-game camera zoom.
+  for (const name of ['gesturestart', 'gesturechange'])
+    canvas.addEventListener(name, (e) => e.preventDefault(), { passive: false })
   window.addEventListener('contextmenu', (e) => e.preventDefault())
   return pad
 }

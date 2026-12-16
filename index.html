@@ -166,7 +166,7 @@
   </div>
   <script>
     // Bump once per release. Query strings do not propagate to child imports.
-    const release = '20261215-2'
+    const release = '20261215-3'
     const versioned = path => path + '?v=' + encodeURIComponent(release)
     document.getElementById('site-icon').href = versioned('./public/sjtu-icon.png')
     if (matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0) {
