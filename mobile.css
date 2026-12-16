@@ -120,6 +120,16 @@
   background: #b92e40;
   border-color: #eb7988;
 }
+@media (orientation: portrait) {
+  .mobile header, .tools {
+    top: calc(12px + env(safe-area-inset-top));
+  }
+  .mobile header { transform: scale(.65) }
+  #places:not([hidden]) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+}
 @media (max-height: 320px) {
   .card {
     padding: 10px;

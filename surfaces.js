@@ -2,7 +2,12 @@ import { asset } from './assets.js'
 import * as T from 'three'
 // World-aligned UVs preserve physical texel density across merged architectural
 // meshes, instanced paths and sloped walls. Poly Haven CC0 maps, packed ORM.
-const loader = new T.TextureLoader()
+const manager = new T.LoadingManager()
+const loader = new T.TextureLoader(manager)
+export const surfacesReady = new Promise((resolve, reject) => {
+  manager.onLoad = resolve
+  manager.onError = (url) => reject(new Error('Texture failed: ' + url))
+})
 function load(name, color = false) {
   const t = loader.load(asset(`./public/surfaces/${name}.webp`))
   t.wrapS = t.wrapT = T.RepeatWrapping

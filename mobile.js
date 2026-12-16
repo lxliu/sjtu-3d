@@ -16,7 +16,7 @@ export function controls(canvas, actions) {
     <div id="sheet"><div class="card">
       <small>上海交通大学 · 闵行</small><strong id="heading">思源漫游</strong>
       <div id="places" hidden><button>包图 · 起点</button><button>下院</button><button>中院</button><button>上院</button></div>
-      <p id="hint"></p><button id="begin">横屏开始</button>
+      <p id="hint"></p><button id="begin">开始漫游</button>
     </div></div>`
   document.body.append(ui)
   const get = (id) => ui.querySelector('#' + id)
@@ -37,45 +37,27 @@ export function controls(canvas, actions) {
     look.clear()
   }
   function layout() {
-    const portrait = innerHeight > innerWidth
-    sheet.hidden = started && !portrait && !menu
-    // Safari's address bar can resize a live landscape game mid-gesture.
+    sheet.hidden = started && !menu
     if (!sheet.hidden) release()
-    get('heading').textContent = started && portrait ? '请将手机横过来' : menu ? '前往地点' : '思源漫游'
-    get('hint').textContent =
-      started && portrait ? '请关闭系统竖屏锁定，再旋转手机' : '左侧轻推走、推满跑 · 右侧滑动转向，双指缩放'
-    get('places').hidden = !menu || portrait
-    begin.hidden = started && portrait
-    begin.textContent = started ? '继续漫游' : '横屏开始'
+    get('heading').textContent = menu ? '前往地点' : '思源漫游'
+    get('hint').textContent = '左侧轻推走、推满跑 · 右侧滑动转向，双指缩放'
+    get('places').hidden = !menu
+    begin.textContent = started ? '继续漫游' : '开始漫游'
     full.hidden = !document.fullscreenEnabled || !root.requestFullscreen
     full.textContent = document.fullscreenElement ? '×' : '⛶'
     full.setAttribute('aria-label', document.fullscreenElement ? '退出全屏' : '全屏')
   }
-  async function expand() {
-    try {
-      if (!document.fullscreenElement && document.fullscreenEnabled) await root.requestFullscreen()
-      if (innerHeight > innerWidth || document.fullscreenElement)
-        await screen.orientation?.lock?.('landscape')
-    } catch {
-      /* Safari and embedded browsers may only allow manual rotation. */
-    }
-    layout()
-  }
   begin.onclick = () => {
     actions.audio()
-    if (!started) expand()
     started = true
     menu = false
     layout()
   }
   full.onclick = () => {
     if (document.fullscreenElement) document.exitFullscreen().catch(layout)
-    else expand()
+    else root.requestFullscreen().catch(layout)
   }
-  document.addEventListener('fullscreenchange', () => {
-    if (!document.fullscreenElement) screen.orientation?.unlock?.()
-    layout()
-  })
+  document.addEventListener('fullscreenchange', layout)
   get('menu').onclick = () => {
     menu = true
     layout()
@@ -84,7 +66,7 @@ export function controls(canvas, actions) {
     .querySelectorAll('button')
     .forEach((button, i) => {
       button.onclick = () => {
-        actions.travel('Digit' + (i + 1))
+        if (actions.travel('Digit' + (i + 1)) === false) return
         menu = false
         layout()
       }

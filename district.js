@@ -389,27 +389,30 @@ const areas = [
   ['middle', 112, 167],
   ['upper', 83, 262],
 ].map(([name, x, z]) => ({ name, x, z }))
-export function loadDistrict(loader) {
-  for (const a of areas) {
-    a.ready = loader
-      .loadAsync(asset(`./public/${a.name}.glb`))
-      .then(({ scene: obj }) => {
-        library(obj)
-        a.obj = obj
-        obj.traverse((m) => {
-          if (m.isMesh) {
-            m.geometry.computeBoundingSphere()
-            m.userData.range = /_Tile|_Pane|_Paver|_Roof/.test(m.name)
-              ? 220
-              : /_Metal|_Plaster|_Flashing/.test(m.name)
-                ? 113
-                : 74
-          }
-        })
-        return obj
+export function loadDistrict(loader, index, status) {
+  const a = areas[index]
+  status(index, 'loading')
+  loader
+    .loadAsync(asset(`./public/${a.name}.glb`))
+    .then(({ scene: obj }) => {
+      library(obj)
+      a.obj = obj
+      obj.traverse((m) => {
+        if (m.isMesh) {
+          m.geometry.computeBoundingSphere()
+          m.userData.range = /_Tile|_Pane|_Paver|_Roof/.test(m.name)
+            ? 220
+            : /_Metal|_Plaster|_Flashing/.test(m.name)
+              ? 113
+              : 74
+        }
       })
-  }
-  return Promise.all(areas.map((a) => a.ready))
+      status(index, 'ready')
+    })
+    .catch((error) => {
+      console.error(error)
+      status(index, 'failed')
+    })
 }
 export function detail(p) {
   for (const a of areas) {

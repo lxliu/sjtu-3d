@@ -118,13 +118,21 @@
       pointer-events: auto;
     }
     #status {
-      position: fixed;
-      top: 44%;
-      text-align: center;
-      width: 100%;
-      letter-spacing: 6px;
-      font-size: 24px;
+      position:fixed; inset:0; z-index:10; display:grid; place-items:center; text-align:center;
+      background:linear-gradient(#102b408c,#0c243bdd),center/cover url('./public/arrival.webp?v=1') #163348;
+      transition:opacity .38s;
     }
+    #status section { width:min(78vw,360px); font-variant-numeric:tabular-nums }
+    #status img { width:54px; padding:7px; background:white; border-radius:50%; animation:breathe 2s infinite alternate }
+    @keyframes breathe { to { box-shadow:0 0 0 9px #ffffff22; transform:scale(1.05) } }
+    #status h1 { font-size:clamp(25px,5vh,40px); letter-spacing:.25em; margin:12px 0 4px .25em }
+    #status small { letter-spacing:2px; opacity:.85 }
+    #track { height:5px; background:#ffffff40; border-radius:5px; overflow:hidden; margin:clamp(16px,5vh,48px) 0 12px }
+    #meter { height:100%; background:#ffdfae; width:0; transition:width .16s }
+    #amount { font-size:12px; font-weight:400; margin-top:6px; color:#ffebcf }
+    #status button { border:0; border-radius:18px; padding:9px 24px; margin-top:12px }
+    #notice { position:fixed; top:22%; left:50%; transform:translateX(-50%); z-index:3; padding:9px 15px; background:#142e3bdd; border-radius:22px; pointer-events:none }
+    @media(max-height:390px) { #status img { width:34px } }
     nav {
       position: absolute;
       bottom: 88px;
@@ -141,7 +149,17 @@
       opacity: 0;
     }
   </style>
-  <div id="status">正在前往思源湖…</div>
+  <div id="status">
+    <section>
+      <img src="./public/sjtu-icon.png?v=20261215-1" alt="上海交通大学" />
+      <h1>思源漫游</h1><small>上海交通大学 · 闵行</small>
+      <div id="track"><div id="meter"></div></div>
+      <div id="stage" role="status">正在连接校园…</div>
+      <div id="amount"></div>
+      <button hidden onclick="location.reload()">重新加载</button>
+    </section>
+  </div>
+  <div id="notice" role="status" hidden></div>
   <div id="hud" hidden>
     <header>
       <svg viewBox="0 0 60 60" fill="none" stroke="white" stroke-width="2.4">
@@ -157,7 +175,7 @@
       <div id="compass"></div>
       10:00
     </aside>
-    <nav><kbd>1</kbd> 包图 <kbd>2</kbd> 下院 <kbd>3</kbd> 中院 <kbd>4</kbd> 上院</nav>
+    <nav><kbd>1</kbd> 包图 <kbd>2</kbd> <span>下院</span> <kbd>3</kbd> <span>中院</span> <kbd>4</kbd> <span>上院</span></nav>
     <footer>
       <kbd>WASD</kbd>移动 <kbd>Shift / 左键</kbd>跑 <kbd>空格</kbd>跳 / 攀边 <kbd>鼠标</kbd>拖动转向 · 滚轮缩放
       <kbd>R</kbd>复位 <kbd>H</kbd>隐藏
@@ -166,9 +184,9 @@
   </div>
   <script>
     // Bump once per release. Query strings do not propagate to child imports.
-    const release = '20261215-3'
+    const release = '20261216-1'
     const versioned = path => path + '?v=' + encodeURIComponent(release)
-    document.getElementById('site-icon').href = versioned('./public/sjtu-icon.png')
+    document.getElementById('site-icon').href = './public/sjtu-icon.png?v=20261215-1'
     if (matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0) {
       const css = document.createElement('link')
       css.rel = 'stylesheet'
@@ -183,16 +201,27 @@
       imports[path] = versioned(path)
     }
     const vendor = './vendor/three/'
-    imports.three = versioned(vendor + 'three.module.js')
-    imports[vendor + 'three.core.js'] = versioned(vendor + 'three.core.js')
+    const engine = path => path + '?v=0.187.0'
+    imports.three = engine(vendor + 'three.module.js')
+    imports[vendor + 'three.core.js'] = engine(vendor + 'three.core.js')
     for (const name of ['loaders/GLTFLoader', 'objects/Reflector', 'utils/BufferGeometryUtils', 'utils/SkeletonUtils']) {
       const path = 'addons/' + name + '.js'
-      imports['three/' + path] = imports[vendor + path] = versioned(vendor + path)
+      imports['three/' + path] = imports[vendor + path] = engine(vendor + path)
     }
     const map = document.createElement('script')
     map.type = 'importmap'
     map.textContent = JSON.stringify({ imports })
     document.head.append(map)
   </script>
-  <script type="module">import './main.js'</script>
+  <script type="module">
+    function failed(error) {
+      console.error(error)
+      const screen = document.getElementById('status')
+      if (!screen) return
+      screen.querySelector('#stage').hidden = true
+      screen.querySelector('#amount').textContent = '校园加载失败，请检查网络后重试'
+      screen.querySelector('button').hidden = false
+    }
+    Promise.all([import('./assets.js').then(m => m.models), import('./main.js')]).catch(failed)
+  </script>
 </html>

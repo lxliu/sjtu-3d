@@ -1,5 +1,6 @@
 import { controls, mobile } from './mobile.js'
-import { asset } from './assets.js'
+import { models, stage } from './assets.js'
+import { surfacesReady } from './surfaces.js'
 import * as T from 'three'
 import { finish } from './finish.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -37,10 +38,18 @@ sun.shadow.radius = 2.3
 const fill = new T.DirectionalLight(0xffecde, 0.57)
 fill.position.set(-5, 3, 5)
 scene.add(sun, sun.target, fill, new T.HemisphereLight(0xe0f1ff, 0xffe1d9, 1.41))
-const loader = new GLTFLoader(),
-  [lib, kid] = await Promise.all(
-    ['library', 'boy'].map((n) => loader.loadAsync(asset('./public/' + n + '.glb'))),
-  )
+const loader = new GLTFLoader()
+const [[lib, kid]] = await Promise.all([
+  models.then((buffers) => {
+    stage('正在解析模型与准备材质')
+    const parsed = buffers.map((data) => loader.parseAsync(data, ''))
+    buffers.length = 0
+    return Promise.all(parsed)
+  }),
+  surfacesReady,
+])
+stage('正在绘制首帧…')
+await new Promise((resolve) => requestAnimationFrame(resolve))
 library(lib.scene)
 const hero = kid.scene,
   p = new V(), // collision position; visual root follows below
@@ -79,7 +88,29 @@ hero.traverse((o) => {
   }
 })
 reflectCampus(r, lib.scene, hero)
-await loadDistrict(loader)
+const halls = ['下院', '中院', '上院']
+const hallState = ['loading', 'loading', 'loading']
+let noticeTimer
+function hallStatus(i, state) {
+  hallState[i] = state
+  const label = halls[i] + { loading: ' · 加载中', failed: ' · 重试', ready: '' }[state]
+  document.querySelectorAll('#hud nav span')[i].textContent = label
+  const button = document.querySelectorAll('#places button')[i + 1]
+  if (button) {
+    button.disabled = state === 'loading'
+    button.textContent = label
+  }
+  if (state === 'ready') r.shadowMap.needsUpdate = true
+  if (state === 'failed') notify(halls[i] + '加载失败，重新选择地点可重试')
+}
+function notify(text) {
+  $('notice').textContent = text
+  $('notice').hidden = false
+  clearTimeout(noticeTimer)
+  noticeTimer = setTimeout(() => {
+    $('notice').hidden = true
+  }, 3000)
+}
 const fx = motion(r, hero)
 const stairs = stairGait(hero, joints, () => sound('step'))
 const keys = new Set(),
@@ -154,6 +185,12 @@ function travel(code) {
   if (code === 'KeyR' || code === 'Digit1') reset()
   const view = { Digit2: [128, 71.5, 1.57], Digit3: [140, 156.5, 1.57], Digit4: [101, 243.5, 1.57] }[code]
   if (view) {
+    const i = Number(code.slice(-1)) - 2
+    if (hallState[i] !== 'ready') {
+      if (hallState[i] === 'failed') loadDistrict(loader, i, hallStatus)
+      notify(halls[i] + '正在加载，请稍后再试')
+      return false
+    }
     reset()
     p.set(view[0], 0, view[1])
     hero.position.copy(p)
@@ -163,10 +200,18 @@ function travel(code) {
   }
 }
 const pad = controls(r.domElement, {
-  travel, audio: startAudio,
-  jump: () => { jump = 0.21 },
-  turn: (dx, dy) => { yaw -= dx; pitch = clamp(pitch + dy, -0.18, 1.32) },
-  zoom: delta => { zoom = clamp(zoom + delta, 2.15, 12) },
+  travel,
+  audio: startAudio,
+  jump: () => {
+    jump = 0.21
+  },
+  turn: (dx, dy) => {
+    yaw -= dx
+    pitch = clamp(pitch + dy, -0.18, 1.32)
+  },
+  zoom: (delta) => {
+    zoom = clamp(zoom + delta, 2.15, 12)
+  },
 })
 onkeyup = (e) => keys.delete(e.code)
 onblur = () => keys.clear()
@@ -411,9 +456,22 @@ function frame(now) {
   render(scene)
   requestAnimationFrame(frame)
 }
-$('status').remove()
+halls.forEach((_, i) => hallStatus(i, 'loading'))
+await new Promise((resolve, reject) =>
+  requestAnimationFrame((now) => {
+    try {
+      frame(now)
+      resolve()
+    } catch (error) {
+      reject(error)
+    }
+  }),
+)
 $('hud').hidden = false
-requestAnimationFrame(frame)
+$('status').style.opacity = '0'
+$('status').style.pointerEvents = 'none'
+setTimeout(() => $('status').remove(), 420)
+requestAnimationFrame(() => halls.forEach((_, i) => loadDistrict(loader, i, hallStatus)))
 if (location.search === '?inspect')
   window.view = {
     p,

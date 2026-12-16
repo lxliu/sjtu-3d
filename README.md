@@ -12,11 +12,11 @@ python3 -m http.server 8080   # 或 npm run serve
 
 必须经 HTTP 访问；直接双击 `index.html`（`file://`）会被浏览器的模块和 fetch 安全策略拦住。原始场景截图拼图见 [preview.jpg](preview.jpg)。
 
-每次发布前只需更新 `index.html` 中的 `const release`（例如 `20261215-2`）。页面据此给模块、JSON、模型、贴图和图标统一添加 `?v=`。新增模块或 JSON 时同步登记到 import map 的列表。新版本在浏览器取得新版 `index.html` 后生效，已打开的页面需要刷新。
+每次发布前只需更新 `index.html` 中的 `const release`（例如 `20261215-2`）。此版本只更新游戏代码、CSS 和 JSON。模型按文件、贴图按组单独使用 `assets.js` 的 `versions`；替换人物或图书馆模型时同步更新 `sizes` 字节数。引擎、图标和启动背景单独在 `index.html` 维护版本。首屏进度统计两份 GLB 的解码前文件字节数，不代表全站流量。教学楼在首帧后加载，加载失败可重新选择地点重试。新增模块或 JSON 时同步登记到 import map 的列表。新版本在浏览器取得新版 `index.html` 后生效，已打开的页面需要刷新。
 
 页面用原生 ES 模块加载，`index.html` 里的 import map 把 `three` 与 `three/addons/` 指向 `vendor/three/`。那里是 three.js 0.187 的 `three.module.js`、`three.core.js` 及 `GLTFLoader`、`Reflector`、两个工具模块的未压缩副本（约 2.3MB，MIT，授权声明保留在 `vendor/three/LICENSE`）。不打包的代价是首屏多下载约 300KB gzip，换来改完 `*.js` 刷新即可生效。升级 three 时从 `node_modules/three` 重新拷贝这 6 个文件即可，`node_modules` 本身不是运行依赖。
 
-手机：点击「横屏开始」尝试全屏和横屏锁定。若浏览器不允许，请关闭系统竖屏锁定并手动旋转。左半屏任意位置轻推走、推满跑；右侧滑动转视角、双指捏合缩放，右下箭头跳跃。右上菜单可回到起点或传送到三座教学楼，支持全屏的浏览器另有全屏开关。`node verify-mobile.mjs` 可用 Chrome 模拟多指操作（依赖同 `verify.mjs`），不代替真机测试。
+手机：点击「开始漫游」即可竖屏或横屏游玩，随时可旋转手机，不锁定方向。左半屏任意位置轻推走、推满跑；右侧滑动转视角、双指捏合缩放，右下箭头跳跃。右上菜单可回到起点或传送到三座教学楼，支持全屏的浏览器另有全屏开关。`node verify-mobile.mjs` 可用 Chrome 模拟多指操作（依赖同 `verify.mjs`），不代替真机测试。
 
 WASD 移动、按住 Shift 或鼠标左键跑（左键拖动仍可转向）、空格跳（按住跳得更高）、跳向可够到的台沿自动翻上；点击锁定鼠标，Esc 解锁，滚轮调距离，R 复位，H 切换界面。按键或点击后开启合成环境声。无计分、无 NPC，不开放室内。可从正门往西沿湖走，绕过西侧楼梯间，经北停车区、东北斜角、东侧架空连廊回到前广场。
 
