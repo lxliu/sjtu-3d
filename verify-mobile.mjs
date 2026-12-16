@@ -1,0 +1,73 @@
+import { chromium } from './tmp/node_modules/playwright-core/index.mjs'
+import assert from 'node:assert/strict'
+const b = await chromium.launch({ channel: 'chrome' })
+try {
+  const p = await b.newPage({
+    isMobile: true,
+    hasTouch: true,
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 1,
+  })
+  p.setDefaultTimeout(12000)
+  const errors = []
+  p.on('pageerror', (e) => {
+    errors.push(e)
+    console.log(e)
+  })
+  p.on('response', (r) => {
+    if (r.status() >= 400) errors.push(r.url())
+  })
+  await p.addInitScript(() => Object.defineProperty(document, 'fullscreenEnabled', { value: false }))
+  await p.goto((process.argv[2] || 'http://localhost:8080/') + '?inspect')
+  await p.waitForFunction(() => window.view)
+  await p.tap('#begin')
+  assert.match(await p.innerText('#heading'), /横过来/)
+  await p.setViewportSize({ width: 844, height: 390 })
+  await p.waitForSelector('#sheet', { state: 'hidden' })
+  const c = await p.context().newCDPSession(p)
+  const send = (type, ...pts) =>
+    c.send('Input.dispatchTouchEvent', {
+      type: 'touch' + type,
+      touchPoints: pts.map(([x, y], id) => ({ x, y, id })),
+    })
+  const pos = () =>
+    p.evaluate(() => [
+      view.p.x,
+      view.p.y,
+      view.p.z,
+      view.cam.rotation.y,
+      view.cam.position.distanceTo(view.p),
+    ])
+  const wait = (ms) => p.waitForTimeout(ms)
+  await wait(400)
+  const a = await pos()
+  await send('Start', [120, 270], [560, 180])
+  await send('Move', [120, 238], [610, 180])
+  await wait(350)
+  let w = await pos()
+  console.log(a, w)
+  assert(w[2] < a[2] - 0.25 && Math.abs(w[3] - a[3]) > 0.1)
+  await send('Move', [120, 200], [610, 180])
+  await send('Start', [120, 200], [610, 180], [768, 316])
+  await wait(280)
+  const j = await pos()
+  console.log(j)
+  assert(j[1] > w[1] + 0.1 && j[2] < w[2] - 0.5)
+  await send('End')
+  await wait(900)
+  let x = await pos()
+  await send('Start', [470, 150], [570, 150])
+  await send('Move', [440, 150], [650, 150])
+  await send('End')
+  await wait(600)
+  let z = await pos()
+  console.log(x, z)
+  assert(z[4] < x[4] - 1 && Math.abs(z[2] - x[2]) < 0.05)
+  await p.tap('#menu')
+  await p.tap('#places button:nth-child(3)')
+  assert.equal((await pos())[0], 140)
+  assert.equal(errors.length, 0)
+  console.log('OK')
+} finally {
+  await b.close()
+}

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><link
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" /><link
     rel="icon"
     type="image/png"
     sizes="32x32"
@@ -166,11 +166,17 @@
   </div>
   <script>
     // Bump once per release. Query strings do not propagate to child imports.
-    const release = '20261215-1'
+    const release = '20261215-2'
     const versioned = path => path + '?v=' + encodeURIComponent(release)
     document.getElementById('site-icon').href = versioned('./public/sjtu-icon.png')
+    if (matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0) {
+      const css = document.createElement('link')
+      css.rel = 'stylesheet'
+      css.href = versioned('./mobile.css')
+      document.head.append(css)
+    }
     const imports = {}
-    for (const name of ['main', 'assets', 'audio', 'campus', 'district', 'finish', 'garden',
+    for (const name of ['main', 'mobile', 'assets', 'audio', 'campus', 'district', 'finish', 'garden',
                         'motion', 'stairs', 'surfaces', 'world', 'lake.json', 'library.json',
                         'halls.json', 'public/sjtu-relief.json']) {
       const path = './' + name + (name.endsWith('.json') ? '' : '.js')

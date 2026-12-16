@@ -1,3 +1,4 @@
+import { controls, mobile } from './mobile.js'
 import { asset } from './assets.js'
 import * as T from 'three'
 import { finish } from './finish.js'
@@ -22,14 +23,14 @@ document.body.append(r.domElement)
 onresize = () => {
   cam.aspect = innerWidth / innerHeight
   cam.updateProjectionMatrix()
-  r.setPixelRatio(Math.min(devicePixelRatio, 1.65, 2250 / innerWidth))
+  r.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.4 : 1.65, (mobile ? 1280 : 2250) / innerWidth))
   r.setSize(innerWidth, innerHeight)
 }
 onresize()
 const sun = new T.DirectionalLight(0xfff1d7, 2.46)
 sun.castShadow = true
 Object.assign(sun.shadow.camera, { left: -49, right: 49, top: 49, bottom: -49, near: 1, far: 206 })
-sun.shadow.mapSize.set(4096, 4096)
+sun.shadow.mapSize.setScalar(mobile ? 2048 : 4096)
 sun.shadow.normalBias = 0.029
 sun.shadow.bias = -0.00011
 sun.shadow.radius = 2.3
@@ -141,8 +142,17 @@ onkeydown = (e) => {
   startAudio()
   keys.add(e.code)
   if (e.repeat) return
-  if (e.code === 'KeyR' || e.code === 'Digit1') reset()
-  const view = { Digit2: [128, 71.5, 1.57], Digit3: [140, 156.5, 1.57], Digit4: [101, 243.5, 1.57] }[e.code]
+  travel(e.code)
+  if (e.code === 'KeyH') $('hud').hidden = !$('hud').hidden
+  if (e.code === 'Space') {
+    e.preventDefault()
+    jump = 0.21
+  }
+  if (e.code === 'Escape') document.body.classList.remove('play')
+}
+function travel(code) {
+  if (code === 'KeyR' || code === 'Digit1') reset()
+  const view = { Digit2: [128, 71.5, 1.57], Digit3: [140, 156.5, 1.57], Digit4: [101, 243.5, 1.57] }[code]
   if (view) {
     reset()
     p.set(view[0], 0, view[1])
@@ -151,13 +161,13 @@ onkeydown = (e) => {
     hero.rotation.y = yaw + Math.PI
     pitch = -0.018
   }
-  if (e.code === 'KeyH') $('hud').hidden = !$('hud').hidden
-  if (e.code === 'Space') {
-    e.preventDefault()
-    jump = 0.21
-  }
-  if (e.code === 'Escape') document.body.classList.remove('play')
 }
+const pad = controls(r.domElement, {
+  travel, audio: startAudio,
+  jump: () => { jump = 0.21 },
+  turn: (dx, dy) => { yaw -= dx; pitch = clamp(pitch + dy, -0.18, 1.32) },
+  zoom: delta => { zoom = clamp(zoom + delta, 2.15, 12) },
+})
 onkeyup = (e) => keys.delete(e.code)
 onblur = () => keys.clear()
 // Mouse events also fire under pointer lock, where pointer capture may be unavailable.
@@ -169,11 +179,12 @@ window.addEventListener('mouseup', (e) => {
 })
 r.domElement.onpointercancel = () => keys.delete('MouseLeft')
 r.domElement.onpointerdown = (e) => {
+  if (e.pointerType === 'touch') return
   startAudio()
   if (!document.pointerLockElement) r.domElement.setPointerCapture(e.pointerId)
 }
 r.domElement.onclick = () => {
-  if (!document.pointerLockElement) r.domElement.requestPointerLock()?.catch(() => {})
+  if (!mobile && !document.pointerLockElement) r.domElement.requestPointerLock?.()?.catch(() => {})
 }
 document.onpointerlockchange = () => {
   if (!document.pointerLockElement) keys.delete('MouseLeft')
@@ -230,8 +241,8 @@ function integrate(dt) {
     return
   }
   let k = (a) => +keys.has('Key' + a),
-    run = keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('MouseLeft'),
-    dir = new V(k('D') - k('A'), 0, k('S') - k('W')).normalize().applyAxisAngle(up, yaw)
+    run = pad.run || keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('MouseLeft'),
+    dir = new V(pad.x + k('D') - k('A'), 0, pad.y + k('S') - k('W')).normalize().applyAxisAngle(up, yaw)
   const pace = stairs.speed(p, dir, run, ground)
   const lateral = dir.x * Math.cos(hero.rotation.y) - dir.z * Math.sin(hero.rotation.y)
   turnLean = T.MathUtils.damp(turnLean, ground ? lateral * Math.min(1, vel.length() / 5) : 0, 8, dt)
@@ -273,7 +284,7 @@ function integrate(dt) {
       }
     }
   }
-  vy -= dt * (vy > 0 && !keys.has('Space') ? 35 : 21)
+  vy -= dt * (vy > 0 && !pad.jumping && !keys.has('Space') ? 35 : 21)
   p.y += vy * dt
   const base = floor(p.x, p.z)
   ground = p.y <= base || (ground && p.y - base < 0.21)

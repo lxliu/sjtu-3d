@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { Reflector } from 'three/addons/objects/Reflector.js'
+import { mobile } from './mobile.js'
 import shore from './lake.json' with { type: 'json' }
 import footprint from './library.json' with { type: 'json' }
 export const scene = new T.Scene(),
@@ -300,8 +301,8 @@ const shoal = new T.CanvasTexture(shoreCanvas)
 shoal.flipY = false
 const shader = Reflector.ReflectorShader
 export const water = new Reflector(new T.ShapeGeometry(shape(lake)), {
-  textureWidth: 896,
-  textureHeight: 512,
+  textureWidth: mobile ? 448 : 896,
+  textureHeight: mobile ? 256 : 512,
   multisample: 0,
   clipBias: 0.0002,
   shader: {

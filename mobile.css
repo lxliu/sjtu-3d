@@ -1,0 +1,130 @@
+.mobile body {
+  touch-action: none;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.mobile canvas,
+#touch {
+  touch-action: none;
+}
+.mobile nav,
+.mobile footer,
+.mobile aside {
+  display: none;
+}
+.mobile header {
+  top: 12px;
+  left: calc(14px + env(safe-area-inset-left));
+  transform: scale(0.74);
+  transform-origin: top left;
+}
+.mobile a {
+  bottom: max(3px, env(safe-area-inset-bottom));
+  right: calc(8px + env(safe-area-inset-right));
+  font-size: 9px;
+}
+#touch {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#touch button {
+  font: inherit;
+  color: white;
+  background: #142e3b88;
+  border: 1px solid #ffffff85;
+  border-radius: 24px;
+  min-height: 44px;
+  pointer-events: auto;
+}
+#touch button:active {
+  background: #bb3443;
+}
+.tools {
+  position: absolute;
+  top: 12px;
+  right: calc(16px + env(safe-area-inset-right));
+  display: flex;
+  gap: 10px;
+}
+#touch .tools button {
+  width: 44px;
+  font-size: 22px;
+}
+#touch #leap {
+  position: absolute;
+  bottom: calc(36px + env(safe-area-inset-bottom));
+  right: calc(38px + env(safe-area-inset-right));
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  border: 2px solid #fffc;
+  touch-action: none;
+}
+#stick {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 108px;
+  height: 108px;
+  background: #10273555;
+  border: 2px solid #fffb;
+  border-radius: 50%;
+}
+#stick i {
+  display: block;
+  margin: 31px;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: #fffd;
+  box-shadow: 0 2px 8px #10273566;
+}
+#sheet:not([hidden]) {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #10273566;
+  pointer-events: auto;
+}
+.card {
+  padding: 20px;
+  max-width: 78vw;
+  text-align: center;
+  border-radius: 22px;
+  background: #102735ed;
+  box-shadow: 0 6px 30px #10273544;
+}
+.card strong {
+  display: block;
+  font-size: 23px;
+  letter-spacing: 3px;
+}
+.card p {
+  color: #e2edf2;
+  font-size: 13px;
+  line-height: 1.7;
+  margin: 12px 0;
+}
+#places {
+  margin-top: 12px;
+}
+#places button {
+  padding: 0 13px;
+  margin: 2px;
+}
+#touch #begin {
+  padding: 0 38px;
+  background: #b92e40;
+  border-color: #eb7988;
+}
+@media (max-height: 320px) {
+  .card {
+    padding: 10px;
+  }
+  .card small {
+    display: none;
+  }
+}
