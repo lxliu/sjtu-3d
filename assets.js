@@ -16,8 +16,7 @@ export function asset(path) {
 
 // Start before Three.js has finished importing. Count decoded GLB bytes, not
 // Content-Length (a CDN may compress the response or omit the header).
-const sizes = { library: 3946020, boy: 3002412 }
-const total = sizes.library + sizes.boy
+const total = 3002412 // public/boy.glb
 let received = 0
 const mb = (n) => (n / 1e6).toFixed(2)
 function progress(bytes) {
@@ -47,9 +46,9 @@ async function download(name) {
 export const stage = (text) => {
   document.getElementById('stage').textContent = text
 }
-stage('正在下载图书馆与人物模型')
+stage('正在下载人物模型')
 progress(0)
-export const models = Promise.all(['library', 'boy'].map(download)).then((data) => {
+export const models = Promise.all([download('boy')]).then((data) => {
   stage('正在准备校园场景')
   return data
 })

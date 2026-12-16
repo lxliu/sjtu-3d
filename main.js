@@ -1,5 +1,6 @@
 import { controls, mobile } from './mobile.js'
-import { models, stage } from './assets.js'
+import { asset, models, stage } from './assets.js'
+import { pacing } from './frames.js'
 import { surfacesReady } from './surfaces.js'
 import * as T from 'three'
 import { finish } from './finish.js'
@@ -11,10 +12,11 @@ import './campus.js'
 import './garden.js'
 import { southPoint, southLocal, gateAngle, openSouth } from './world.js'
 import { detail, loadDistrict } from './district.js'
+import { buildSouth } from './south.js'
 import { setLevel } from './world.js'
 import { sound, startAudio } from './audio.js'
 const $ = (s) => document.getElementById(s),
-  r = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }),
+  r = new T.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' }),
   cam = new T.PerspectiveCamera(53, 1, 0.045, 600),
   clamp = T.MathUtils.clamp
 const render = finish(r, cam)
@@ -23,10 +25,14 @@ r.shadowMap.type = T.PCFShadowMap
 r.shadowMap.autoUpdate = false
 document.body.append(r.domElement)
 onresize = () => {
-  cam.aspect = innerWidth / innerHeight
+  // Snapshot the viewport before changing DPR. An intermediate canvas backing
+  // width can otherwise enlarge the mobile layout and push buttons off screen.
+  const width = document.documentElement.clientWidth,
+    height = document.documentElement.clientHeight
+  cam.aspect = width / height
   cam.updateProjectionMatrix()
-  r.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.4 : 1.65, (mobile ? 1280 : 2250) / innerWidth))
-  r.setSize(innerWidth, innerHeight)
+  r.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.4 : 1.65, (mobile ? 1280 : 2250) / width))
+  r.setSize(width, height)
 }
 onresize()
 const sun = new T.DirectionalLight(0xfff1d7, 2.46)
@@ -40,18 +46,19 @@ const fill = new T.DirectionalLight(0xffecde, 0.57)
 fill.position.set(-5, 3, 5)
 scene.add(sun, sun.target, fill, new T.HemisphereLight(0xe0f1ff, 0xffe1d9, 1.41))
 const loader = new GLTFLoader()
-const [[lib, kid]] = await Promise.all([
+const [[kid], animateSouth] = await Promise.all([
   models.then((buffers) => {
     stage('正在解析模型与准备材质')
     const parsed = buffers.map((data) => loader.parseAsync(data, ''))
     buffers.length = 0
     return Promise.all(parsed)
   }),
+  buildSouth(),
   surfacesReady,
 ])
+openSouth()
 stage('正在绘制首帧…')
 await new Promise((resolve) => requestAnimationFrame(resolve))
-library(lib.scene)
 const hero = kid.scene,
   p = new V(), // collision position; visual root follows below
   joints = {}
@@ -88,16 +95,16 @@ hero.traverse((o) => {
     o.receiveShadow = true
   }
 })
-reflectCampus(r, lib.scene, hero)
-const halls = ['下院', '中院', '上院', '思源门']
+// The library itself was always excluded from this reflection capture.
+animateSouth(0, { x: 0, z: 0 })
+reflectCampus(r, hero)
+const halls = ['下院', '中院', '上院', '包图']
 const hallState = halls.map(() => 'loading')
-let animateSouth
-async function loadSouth() {
+async function loadLibrary() {
   hallStatus(3, 'loading')
   try {
-    const { buildSouth } = await import('./south.js')
-    animateSouth = await buildSouth()
-    openSouth()
+    const model = await loader.loadAsync(asset('./public/library.glb'))
+    library(model.scene)
     hallStatus(3, 'ready')
   } catch (error) {
     console.error(error)
@@ -168,18 +175,20 @@ let yaw,
 function reset() {
   setLevel(0)
   stairs.reset()
-  p.set(-6.8, 0, 38)
+  const [x, z] = southPoint(4, 228)
+  p.set(x, floor(x, z), z)
   vel.set(0, 0, 0)
-  yaw = -0.158
-  pitch = -0.067
+  yaw = gateAngle
+  pitch = -0.018
   zoom = dist = 5.78
   turnLean = brake = vy = phase = jump = coyote = landing = prep = 0
   hero.rotation.y = Math.PI + yaw
   climb = null
   ground = true
   hero.position.copy(p)
-  filteredY = stairBlend = boomLift = 0
-  focusY = 1.27
+  filteredY = p.y
+  stairBlend = boomLift = 0
+  focusY = p.y + 1.27
   lastStep = 0
 }
 reset()
@@ -187,6 +196,7 @@ onkeydown = (e) => {
   startAudio()
   keys.add(e.code)
   if (e.repeat) return
+  if (e.code === 'KeyF') pacingControl.toggle()
   travel(e.code)
   if (e.code === 'KeyH') $('hud').hidden = !$('hud').hidden
   if (e.code === 'Space') {
@@ -201,12 +211,12 @@ function travel(code) {
     Digit2: [128, 71.5, 1.57],
     Digit3: [140, 156.5, 1.57],
     Digit4: [101, 243.5, 1.57],
-    Digit5: [...southPoint(4, 228), gateAngle],
+    Digit5: [-6.8, 38, -0.158],
   }[code]
   if (view) {
     const i = Number(code.slice(-1)) - 2
     if (hallState[i] !== 'ready') {
-      if (hallState[i] === 'failed') i === 3 ? loadSouth() : loadDistrict(loader, i, hallStatus)
+      if (hallState[i] === 'failed') i === 3 ? loadLibrary() : loadDistrict(loader, i, hallStatus)
       notify(halls[i] + '正在加载，请稍后再试')
       return false
     }
@@ -215,12 +225,14 @@ function travel(code) {
     hero.position.copy(p)
     yaw = view[2]
     hero.rotation.y = yaw + Math.PI
-    pitch = -0.018
+    pitch = i === 3 ? -0.067 : -0.018
+    filteredY = p.y
+    focusY = p.y + 1.27
   }
 }
 // Give the large stone mosaic enough room to fit in a top-down view.
 function zoomLimit() {
-  if (!animateSouth || p.z < 290) return 12
+  if (p.z < 290) return 12
   const [u, v] = southLocal(p.x, p.z)
   return Math.abs(u) < 16 && v > 36 && v < 86 ? Math.min(46, 24 / Math.min(1, cam.aspect)) : 12
 }
@@ -420,13 +432,15 @@ function pose(dt) {
   shadow.material.opacity = 0.86 / (1 + Math.max(0, p.y - h))
 }
 function southName(x, z) {
-  if (!animateSouth || z < 239) return ''
+  if (z < 239) return ''
   const [u, v] = southLocal(x, z)
   if (v > 154) return '思源门'
   if (u > 30 || v < -21) return ''
   if (v > 79) return u < -44 ? '菁菁堂' : '菁菁堂广场'
   return v > 19 ? '仰思坪' : '雄鹰展翅'
 }
+let compassYaw
+const raySample = new V()
 function camera(dt) {
   const limit = zoomLimit()
   if (zoom > limit) zoom = T.MathUtils.damp(zoom, limit, 5, dt)
@@ -448,7 +462,7 @@ function camera(dt) {
     back = new V(Math.sin(yaw) * Math.cos(angle), Math.sin(angle), Math.cos(yaw) * Math.cos(angle))
   let desired = zoom
   for (let d = 0.18; d < zoom; d += 0.095) {
-    let q = focus.clone().addScaledVector(back, d)
+    const q = raySample.copy(focus).addScaledVector(back, d)
     if (floor(q.x, q.z, 0.12, q.y) > q.y - 0.09) {
       desired = Math.max(0.18, d - 0.16)
       break
@@ -458,8 +472,11 @@ function camera(dt) {
   hero.visible = dist > 1.48
   cam.position.copy(focus).addScaledVector(back, dist)
   cam.lookAt(focus)
-  $('compass').style.transform = `rotate(${yaw - 0.11}rad)`
-  $('place').textContent =
+  if (yaw !== compassYaw) {
+    $('compass').style.transform = `rotate(${yaw - 0.11}rad)`
+    compassYaw = yaw
+  }
+  const place =
     southName(p.x, p.z) ||
     (p.z > 209 && p.x > 33
       ? '上院'
@@ -472,14 +489,20 @@ function camera(dt) {
             : p.z > 19 && p.x > 7
               ? '思源广场'
               : '包玉刚图书馆')
+  if ($('place').textContent !== place) $('place').textContent = place
   if (sun.target.position.distanceTo(p) > 12 || sun.position.y < 20) {
     sun.target.position.copy(p)
     sun.position.copy(p).add(new V(59, 83, 28))
     r.shadowMap.needsUpdate = true
   }
 }
+const pacingControl = pacing(r, mobile)
 let last = performance.now()
 function frame(now) {
+  if (!pacingControl.begin(now)) {
+    requestAnimationFrame(frame)
+    return
+  }
   let dt = Math.min(0.069, (now - last) / 1000)
   last = now
   elapsed += dt
@@ -488,10 +511,11 @@ function frame(now) {
   fx.draw(dt)
   camera(dt)
   detail(p)
-  animateSouth?.(elapsed, p)
+  animateSouth(elapsed, p)
   updateWorld(elapsed, cam)
   sound('shore', p.z)
   render(scene)
+  pacingControl.end(now)
   requestAnimationFrame(frame)
 }
 halls.forEach((_, i) => hallStatus(i, 'loading'))
@@ -510,10 +534,10 @@ $('status').style.opacity = '0'
 $('status').style.pointerEvents = 'none'
 setTimeout(() => $('status').remove(), 420)
 requestAnimationFrame(() => {
-  loadSouth()
+  loadLibrary()
   for (let i = 0; i < 3; i++) loadDistrict(loader, i, hallStatus)
 })
-if (location.search === '?inspect')
+if (new URLSearchParams(location.search).has('inspect'))
   window.view = {
     p,
     hero,
@@ -538,5 +562,5 @@ if (location.search === '?inspect')
       zoom = dist = d
       focusY = p.y + 1.27
     },
-    state: () => ({ ground, climb, vy }),
+    state: () => ({ ground, climb, vy, frames: pacingControl.frames }),
   }

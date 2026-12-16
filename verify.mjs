@@ -10,10 +10,17 @@ try {
     if (m.type() === 'error') errors.push(m.text())
   })
   await page.goto((process.argv[2] || 'http://localhost:8080/') + '?inspect')
-  await page.waitForFunction(
-    () => window.view && document.querySelector('nav span:last-child')?.textContent === '思源门',
-  )
+  await page.waitForFunction(() => window.view)
+  assert(await page.evaluate(() => view.p.z > 480))
+  assert.equal(await page.getAttribute('#fps', 'data-limit'), '60')
+  await page.click('#fps')
+  assert.equal(await page.getAttribute('#fps', 'data-limit'), '30')
+  await page.keyboard.press('f')
+  assert.equal(await page.getAttribute('#fps', 'data-limit'), '60')
+  await page.waitForFunction(() => document.querySelector('nav span:last-child')?.textContent === '包图')
   await page.keyboard.press('5')
+  assert(await page.evaluate(() => view.p.z === 38))
+  await page.keyboard.press('r')
   assert(await page.evaluate(() => view.p.z > 480 && view.valid(view.p.x, view.p.z)))
   await page.evaluate(() => {
     const a = 0.236
@@ -129,6 +136,22 @@ try {
     let entrance = step('W', 11)
     go(0, 23)
     let jump = step('S', 0.9, true)
+    // Compare the same elapsed second at both render cadences. Movement
+    // and gravity must not be accidentally tied to the number of frames.
+    const cadence = [30, 60].map((hz) => {
+      go(0, 23)
+      keys.clear()
+      keys.add('KeyS')
+      keys.add('ShiftLeft')
+      dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }))
+      let height = 0
+      for (let i = 0; i < hz; i++) {
+        for (let t = 1 / hz; t > 0; t -= 0.008) move(Math.min(t, 0.008))
+        height = Math.max(height, p.y)
+      }
+      keys.clear()
+      return { hz, height, distance: p.z - 23 }
+    })
     go(-33, -46.3)
     let grab = step('W', 1.1, true)
     go(0, 47)
@@ -371,14 +394,16 @@ try {
     ]) {
       go(...args)
       for (let i = 0; i < 8; i++) await new Promise(requestAnimationFrame)
-      let t = performance.now()
+      const t = performance.now(),
+        n = view.state().frames
       for (let i = 0; i < 60; i++) await new Promise(requestAnimationFrame)
-      fps.push(+(60000 / (performance.now() - t)).toFixed(1))
+      fps.push(+(((view.state().frames - n) * 1000) / (performance.now() - t)).toFixed(1))
     }
     return {
       loop,
       entrance,
       jump,
+      cadence,
       grab,
       bank,
       stairs,
@@ -391,6 +416,9 @@ try {
   assert.ok(report.loop.length === 11 && report.loop.every((a) => a[2]))
   assert.ok(report.entrance.end[1] > 2.5 && report.entrance.end[2] < -3)
   assert.ok(report.jump.peak > 0.95 && report.jump.end[1] === 0)
+  const [slow, fast] = report.cadence
+  assert.ok(slow.height > 0.9 && slow.distance > 6)
+  assert.ok(Math.abs(slow.height - fast.height) < 0.03 && Math.abs(slow.distance - fast.distance) < 0.03)
   assert.ok(report.grab.climbed)
   assert.ok(report.bank.end[1] < -0.9)
   for (const s of report.stairs) {

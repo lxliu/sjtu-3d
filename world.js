@@ -109,12 +109,12 @@ const surroundings = new T.WebGLCubeRenderTarget(512, {
   minFilter: T.LinearMipmapLinearFilter,
   type: T.HalfFloatType,
 })
-export function reflectCampus(r, building, hero) {
+export function reflectCampus(r, hero) {
   const capture = new T.CubeCamera(0.15, 400, surroundings)
   capture.position.set(0, 8, 3)
-  building.visible = hero.visible = water.visible = false
+  hero.visible = water.visible = false
   capture.update(r, scene)
-  building.visible = hero.visible = water.visible = true
+  hero.visible = water.visible = true
 }
 glass.onBeforeCompile = (s) => {
   s.uniforms.surroundings = { value: surroundings.texture }
@@ -154,6 +154,10 @@ export function library(obj) {
       m.material.metalness = 0.45
     }
   })
+  obj.updateMatrixWorld(true)
+  obj.traverse((m) => {
+    m.matrixAutoUpdate = false
+  })
   scene.add(obj)
 }
 export function mesh(geo, mat, cast = false) {
@@ -183,18 +187,30 @@ export function instance(geo, x, y, z, w, h, d, c, rot = 0) {
 }
 const smallBatches = []
 export function flush() {
-  for (let { geo, mat, items, localDetail } of batch.values()) {
-    const m = new T.InstancedMesh(geo, mat, items.length)
-    items.forEach(([matrix, color], i) => {
-      m.setMatrixAt(i, matrix)
-      m.setColorAt(i, color)
-    })
-    m.castShadow = m.receiveShadow = true
-    if (localDetail) {
-      m.computeBoundingSphere()
-      smallBatches.push(m)
+  for (const { geo, mat, items, localDetail } of batch.values()) {
+    // Only subdivide large static batches. Preserve existing detail thresholds.
+    const cells = new Map()
+    const split = !localDetail && items.length * (geo.index?.count ?? geo.attributes.position.count) > 90000
+    for (const item of items) {
+      const e = item[0].elements
+      const key = split ? Math.floor(e[12] / 72) * 100 + Math.floor(e[14] / 72) : 0
+      if (!cells.has(key)) cells.set(key, [])
+      cells.get(key).push(item)
     }
-    scene.add(m)
+    for (const items of cells.values()) {
+      const m = new T.InstancedMesh(geo, mat, items.length)
+      items.forEach(([matrix, color], i) => {
+        m.setMatrixAt(i, matrix)
+        m.setColorAt(i, color)
+      })
+      m.castShadow = m.receiveShadow = true
+      if (localDetail) {
+        m.computeBoundingSphere()
+        smallBatches.push(m)
+      }
+      m.matrixAutoUpdate = false
+      scene.add(m)
+    }
   }
   batch.clear()
 }
@@ -360,8 +376,61 @@ export const water = new Reflector(new T.ShapeGeometry(shape(lake)), {
 water.rotation.x = -Math.PI / 2
 water.position.y = -1.02
 scene.add(water)
+// Reject the planar lake only when its entire outline lies outside one
+// frustum plane. The usual bounding sphere spans almost the whole campus.
+const shoreline = water.geometry.attributes.position
+const clip = new T.Frustum(),
+  vp = new T.Matrix4()
+function lakeInView(cam) {
+  cam.updateMatrixWorld()
+  clip.setFromProjectionMatrix(vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse))
+  for (const plane of clip.planes) {
+    const n = plane.normal,
+      d = plane.constant + n.y * water.position.y
+    let outside = true
+    for (let i = 0; i < shoreline.count; i++) {
+      if (n.x * shoreline.getX(i) - n.z * shoreline.getY(i) + d >= -0.01) {
+        outside = false
+        break
+      }
+    }
+    if (outside) return false
+  }
+  // Reflector mirrors horizontal UVs. Only shade texels the water can
+  // sample, including both ripple offsets and the bilinear filter footprint.
+  // When the lake crosses the eye plane the projected bounds are unbounded.
+  const rt = water.getRenderTarget()
+  const e = vp.elements,
+    y = water.position.y
+  let l = 1,
+    r = 0,
+    b = 1,
+    t = 0
+  rt.scissorTest = false
+  for (let i = 0; i < shoreline.count; i++) {
+    const x = shoreline.getX(i),
+      z = -shoreline.getY(i)
+    const w = e[3] * x + e[7] * y + e[11] * z + e[15]
+    if (w <= cam.near) return true
+    const u = 0.5 - (0.5 * (e[0] * x + e[4] * y + e[8] * z + e[12])) / w
+    const v = 0.5 + (0.5 * (e[1] * x + e[5] * y + e[9] * z + e[13])) / w
+    l = Math.min(l, u)
+    r = Math.max(r, u)
+    b = Math.min(b, v)
+    t = Math.max(t, v)
+  }
+  const left = Math.max(0, Math.floor((l - 0.004) * rt.width) - 2)
+  const bottom = Math.max(0, Math.floor((b - 0.012) * rt.height) - 2)
+  const width = Math.min(rt.width, Math.ceil((r + 0.004) * rt.width) + 2) - left
+  const height = Math.min(rt.height, Math.ceil((t + 0.012) * rt.height) + 2) - bottom
+  if (width <= 0 || height <= 0) return false
+  rt.scissor.set(left, bottom, width, height)
+  rt.scissorTest = true
+  return true
+}
 export function updateWorld(t, cam) {
   clock.value = t
+  water.visible = lakeInView(cam)
   water.material.uniforms.time.value = t
   sky.position.copy(cam.position)
   for (const m of smallBatches)

@@ -71,7 +71,8 @@ mat.onBeforeCompile = (s) => {
     .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal*=faceDirection;')
 }
 function spray(x, y, z, w, h, c, n, a) {
-  let key = Math.floor(x / 22) + ':' + Math.floor(z / 22)
+  // Coalesce small foliage draws, retaining all leaves and their normals.
+  const key = Math.floor(x / 52) + ':' + Math.floor(z / 52)
   if (!cells.has(key)) cells.set(key, { p: [], n: [], c: [], u: [], i: [] })
   let cell = cells.get(key),
     i = cell.p.length / 3
@@ -409,7 +410,9 @@ export function finishTrees() {
     ])
       geo.setAttribute(key, new T.Float32BufferAttribute(arr, num))
     geo.setIndex(i)
-    mesh(geo, mat, true)
+    geo.computeBoundingSphere()
+    geo.boundingSphere.radius += 0.08 // maximum wind displacement
+    mesh(geo, mat, true).matrixAutoUpdate = false
   }
   cells.clear()
   flush()

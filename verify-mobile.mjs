@@ -6,7 +6,7 @@ try {
     isMobile: true,
     hasTouch: true,
     viewport: { width: 390, height: 844 },
-    deviceScaleFactor: 1,
+    deviceScaleFactor: 2,
   })
   p.setDefaultTimeout(12000)
   const errors = []
@@ -39,13 +39,30 @@ try {
   const wait = (ms) => p.waitForTimeout(ms)
   await wait(400)
   const portrait = await pos()
+  assert(
+    await p.evaluate(
+      () =>
+        document.querySelector('#menu').getBoundingClientRect().right <= visualViewport.width &&
+        document.querySelector('#leap').getBoundingClientRect().bottom <= visualViewport.height,
+    ),
+  )
+  assert(portrait[2] > 480)
+  assert.equal(await p.getAttribute('#fps', 'data-limit'), '30')
+  const actual = await p.evaluate(async () => {
+    const t = performance.now(),
+      n = view.state().frames
+    await new Promise((r) => setTimeout(r, 1200))
+    return ((view.state().frames - n) * 1000) / (performance.now() - t)
+  })
+  console.log('mobile rendered FPS', actual)
+  assert(actual > 24 && actual < 32)
   await send('Start', [80, 650])
   await send('Move', [80, 590])
   await wait(350)
   assert((await pos())[2] < portrait[2] - 0.4)
   await send('End')
   await p.tap('#menu')
-  await p.tap('#places button:first-child')
+  await p.tap('#places button:nth-child(5)')
   await p.setViewportSize({ width: 844, height: 390 })
   await wait(350)
   assert(await p.isHidden('#sheet'))
@@ -95,10 +112,10 @@ try {
   assert(await p.isHidden('#sheet'))
   assert.equal((await pos())[0], 140)
   await p.tap('#menu')
-  await p.waitForFunction(
-    () => document.querySelector('#places button:nth-child(5)')?.textContent === '思源门',
+  await p.waitForFunction(() =>
+    document.querySelector('#places button:first-child')?.textContent.includes('思源门'),
   )
-  await p.tap('#places button:nth-child(5)')
+  await p.tap('#places button:first-child')
   const gate = await pos()
   assert(gate[2] > 480)
   await send('Start', [90, 660])
@@ -106,6 +123,11 @@ try {
   await wait(420)
   await send('End')
   assert((await pos())[2] < gate[2] - 1)
+  await p.tap('#fps')
+  assert.equal(await p.getAttribute('#fps', 'data-limit'), '60')
+  await p.reload()
+  await p.waitForFunction(() => window.view)
+  assert.equal(await p.getAttribute('#fps', 'data-limit'), '60')
   assert.equal(errors.length, 0)
   console.log('OK')
 } finally {

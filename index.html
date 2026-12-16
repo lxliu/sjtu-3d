@@ -148,6 +148,11 @@
     body.play footer {
       opacity: 0;
     }
+    #fps, #stats { position:fixed; z-index:2; color:white; background:#142e3bcc; border:1px solid #ffffff65; font:600 12px/1.55 system-ui; font-variant-numeric:tabular-nums }
+    #fps { top:38px; right:114px; width:108px; height:38px; border-radius:22px; cursor:pointer }
+    #stats { pointer-events:none; top:82px; right:16px; padding:8px 12px; border-radius:12px }
+    #touch .tools #fps { position:static; font-size:12px; width:98px; z-index:auto }
+    @media(max-width:480px) { .mobile header { max-width:190px } .mobile header small { display:none } .mobile .tools { gap:4px; right:8px } #touch .tools #fps { width:82px; font-size:11px; padding:0 } }
   </style>
   <div id="status">
     <section>
@@ -160,6 +165,8 @@
     </section>
   </div>
   <div id="notice" role="status" hidden></div>
+  <button id="fps" hidden></button>
+  <pre id="stats" hidden></pre>
   <div id="hud" hidden>
     <header>
       <svg viewBox="0 0 60 60" fill="none" stroke="white" stroke-width="2.4">
@@ -175,7 +182,7 @@
       <div id="compass"></div>
       10:00
     </aside>
-    <nav><kbd>1</kbd> 包图 <kbd>2</kbd> <span>下院</span> <kbd>3</kbd> <span>中院</span> <kbd>4</kbd> <span>上院</span> <kbd>5</kbd> <span>思源门</span></nav>
+    <nav><kbd>1</kbd> 思源门 <kbd>2</kbd> <span>下院</span> <kbd>3</kbd> <span>中院</span> <kbd>4</kbd> <span>上院</span> <kbd>5</kbd> <span>包图</span></nav>
     <footer>
       <kbd>WASD</kbd>移动 <kbd>Shift / 左键</kbd>跑 <kbd>空格</kbd>跳 / 攀边 <kbd>鼠标</kbd>拖动转向 · 滚轮缩放
       <kbd>R</kbd>复位 <kbd>H</kbd>隐藏
@@ -184,7 +191,7 @@
   </div>
   <script>
     // Bump once per release. Query strings do not propagate to child imports.
-    const release = '20261216-2'
+    const release = '20261216-3'
     const versioned = path => path + '?v=' + encodeURIComponent(release)
     document.getElementById('site-icon').href = './public/sjtu-icon.png?v=20261215-1'
     if (matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0) {
@@ -194,7 +201,7 @@
       document.head.append(css)
     }
     const imports = {}
-    for (const name of ['main', 'mobile', 'assets', 'audio', 'campus', 'district', 'finish', 'garden', 'south',
+    for (const name of ['main', 'mobile', 'assets', 'audio', 'campus', 'district', 'finish', 'frames', 'garden', 'south',
                         'motion', 'stairs', 'surfaces', 'world', 'lake.json', 'library.json',
                         'halls.json', 'public/sjtu-relief.json']) {
       const path = './' + name + (name.endsWith('.json') ? '' : '.js')

@@ -6,6 +6,12 @@ export function motion(r, hero) {
     light = new T.OrthographicCamera(-1.5, 1.5, 1.5, -1.5, 0.1, 12),
     matrix = new T.Matrix4(),
     white = new T.MeshBasicMaterial({ color: 0xffffff })
+  // Draw just the actor for the silhouette pass, not the entire campus.
+  const actor = new T.Scene()
+  actor.add(hero)
+  actor.overrideMaterial = white
+  scene.add(actor)
+  const offset = new V(2.95, 4.85, 1.4)
   light.layers.set(4)
   hero.traverse((o) => {
     if (o.isMesh) o.layers.enable(4)
@@ -45,15 +51,13 @@ export function motion(r, hero) {
       h = floor(p.x, p.z)
     decal.position.set(p.x - (p.y - h + 0.6) * 0.71, h + 0.04, p.z - (p.y - h + 0.6) * 0.34)
     decal.visible = hero.visible
-    light.position.copy(p).add(new V(2.95, 4.85, 1.4))
+    light.position.copy(p).add(offset)
     light.lookAt(p.x, p.y + 0.7, p.z)
     light.updateMatrixWorld()
     matrix.multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse)
-    scene.overrideMaterial = white
     r.setRenderTarget(target)
-    r.render(scene, light)
+    r.render(actor, light)
     r.setRenderTarget(null)
-    scene.overrideMaterial = null
     while (bits.length > 24 || bits[0]?.age > 0.34) bits.shift()
     dust.count = bits.length
     bits.forEach((b, i) => {
@@ -64,7 +68,7 @@ export function motion(r, hero) {
       d.updateMatrix()
       dust.setMatrixAt(i, d.matrix)
     })
-    dust.instanceMatrix.needsUpdate = true
+    if (bits.length) dust.instanceMatrix.needsUpdate = true
   }
   return { draw, puff }
 }

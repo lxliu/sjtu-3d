@@ -15,7 +15,7 @@ export function controls(canvas, actions) {
     <button id="leap" aria-label="跳跃"><svg width="34" height="34" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3"><path d="M6 15L16 5l10 10M16 6v16M8 28h16"/></svg></button>
     <div id="sheet"><div class="card">
       <small>上海交通大学 · 闵行</small><strong id="heading">思源漫游</strong>
-      <div id="places" hidden><button>包图 · 起点</button><button>下院</button><button>中院</button><button>上院</button><button>思源门</button></div>
+      <div id="places" hidden><button>思源门 · 起点</button><button>下院</button><button>中院</button><button>上院</button><button>包图</button></div>
       <p id="hint"></p><button id="begin">开始漫游</button>
     </div></div>`
   document.body.append(ui)

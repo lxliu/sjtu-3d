@@ -2,11 +2,14 @@ import * as T from 'three'
 // Screen-space obscurance and a restrained highlight halo. All lighting stays linear until the last pass.
 export function finish(renderer, camera) {
   const depth = new T.DepthTexture(1, 1, T.UnsignedIntType),
+    // Retain 4x MSAA on the scene. The output is just a full-screen quad.
     rt = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, depthTexture: depth, samples: 4 }),
     size = new T.Vector2(),
     stage = new T.Scene(),
     ortho = new T.OrthographicCamera(-1, 1, 1, -1, 0, 2)
   const shader = new T.ShaderMaterial({
+    depthTest: false,
+    depthWrite: false,
     uniforms: {
       source: { value: rt.texture },
       depthMap: { value: depth },
@@ -24,8 +27,8 @@ export function finish(renderer, camera) {
  float phase=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))))*6.283;vec2 dir=vec2(cos(phase),sin(phase));float occ=0.;vec3 glow=vec3(0.);
  float rad=clamp(.043*z,.24,1.38);
  for(int i=0;i<16;i++){
- float f=(float(i)+.65)/16.;vec2 coord=v+dir*px*(2.+f*f*min(62.,size.y*rad/z));vec3 delta=point(coord)-center;float len=length(delta);
- occ+=max(0.,dot(n,delta)/max(len,.001)-.098)*(1.-smoothstep(0.,rad,len));
+ float f=(float(i)+.65)/16.;vec2 coord=v+dir*px*(2.+f*f*min(62.,size.y*rad/z));if(z<118.){vec3 delta=point(coord)-center;float len=length(delta);
+ occ+=max(0.,dot(n,delta)/max(len,.001)-.098)*(1.-smoothstep(0.,rad,len));}
  glow+=max(texture2D(source,v+dir*px*f*11.).rgb-.71,vec3(0.));dir=mat2(-.73737,.67549,-.67549,-.73737)*dir;
  }
  color*=1.-clamp(occ*.142,0.,.52)*(1.-smoothstep(54.,118.,z));
